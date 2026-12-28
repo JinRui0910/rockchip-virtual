@@ -1,0 +1,9 @@
+Mirror of files edited DIRECTLY inside the qemu/ build tree (pristine 8.2.2 base):
+- hw/sd/sdhci.c: two RK3588-reh fixes (search marker in-file): INT_STATUS status
+  bits ungated from NISEN enable; SDMA boundary resume on 32-bit SYSAD reprogram.
+- hw/arm/Kconfig, hw/arm/meson.build: machine rk3588-reh registration.
+- hw/misc/Kconfig, hw/misc/meson.build: rockchip_otpc registration.
+- pc-bios-stublist.txt: edk2/other blob stubs required because the Ubuntu +ds
+  tarball strips pc-bios; create empty/stub files with these names before meson.
+Machine+device authoritative source lives at repo root: hw/, include/.
+Sync loop: cp root files into qemu/ counterparts, then ninja.

@@ -1,0 +1,8 @@
+edk2-aarch64-code.fd.bz2
+edk2-arm-code.fd.bz2
+edk2-arm-vars.fd.bz2
+edk2-i386-code.fd.bz2
+edk2-i386-secure-code.fd.bz2
+edk2-i386-vars.fd.bz2
+edk2-x86_64-code.fd.bz2
+edk2-x86_64-secure-code.fd.bz2

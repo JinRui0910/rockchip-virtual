@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""mkemmc.py — raw eMMC rehearsal image.
+
+GPT matches the DC-A588 rehearsal layout (names from the stage parameter;
+rootfs_a/b shrunk to keep the file light), LBA64 idb slot filled with the
+QIDB container (BootROM itself reads the host file copy — same bytes),
+misc partition seeded with a valid AvbABData produced by the repo's
+tools/bootctrl.py so the SPL<->host contract stays mutually pinned.
+"""
+import argparse, os, struct, sys, uuid, zlib
+
+SECT = 512
+REPO = "/home/rsl/image/mkimage_dc3588/xuanniao-image-project"
+sys.path.insert(0, os.path.join(REPO, "tools"))
+from bootctrl import pack_abc, new_state, ABC_OFF  # pinned contract
+
+LAYOUT = [  # (name, first_lba, size_lba) ; None size = grow to backup area
+    ("uboot",    0x00004000, 0x00002000),
+    ("misc",     0x00006000, 0x00002000),
+    ("boot_a",   0x00008000, 0x00020000),
+    ("rootfs_a", 0x000b8000, 0x00400000),   # 2 GiB (shrunk vs board)
+    ("rootfs_b", 0x004b8000, 0x00400000),
+    ("boot_b",   0x008b8000, 0x00020000),
+    ("userdata", 0x008d8000, None),
+]
+
+DATA_TYPE_GUID = bytes.fromhex("a2a0d0ebe5b9334487c068b6b72699c7")
+
+
+def entry_bytes(first, last, name):
+    u = uuid.uuid5(uuid.NAMESPACE_DNS, "reh:" + name)
+    e = DATA_TYPE_GUID + u.bytes_le \
+        + struct.pack("<QQQ", first, last, 0) \
+        + name.encode("utf-16-le")
+    return e.ljust(128, b"\0")[:128]
+
+
+def header_bytes(my_lba, alt_lba, first_usable, last_usable, disk_guid,
+                 ent_lba, nent, ent_crc):
+    # sig(8) rev(4) size(4) crc(4) reserved(4) mylba(8) altlba(8)
+    # first(8) last(8) guid(16) entlba(8) nent(4) entsize(4) entcrc(4) = 92
+    core = (b"EFI PART" + struct.pack("<IIII", 0x00010000, 92, 0, 0)
+            + struct.pack("<QQQQ", my_lba, alt_lba, first_usable, last_usable)
+            + disk_guid
+            + struct.pack("<QIII", ent_lba, nent, 128, ent_crc))
+    crc = zlib.crc32(core) & 0xFFFFFFFF
+    core = core[:16] + struct.pack("<I", crc) + core[20:]
+    assert len(core) == 92, len(core)
+    return core
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--idb", help="QIDB container (placed at LBA64 too)")
+    ap.add_argument("--uboot", help="uboot partition image (deploy uboot-ab.img)")
+    ap.add_argument("--rootfs-a", help="optional rootfs image bytes")
+    ap.add_argument("--gib", type=int, default=8)
+    args = ap.parse_args()
+
+    total = args.gib * (1024 ** 3 // SECT)
+    nent = len(LAYOUT)
+    per = (nent * 128 + SECT - 1) // SECT
+    backup_ent_lba = total - 1 - per
+    first_usable, last_usable = 0x8000, backup_ent_lba - 1
+
+    disk_guid = uuid.uuid5(uuid.NAMESPACE_DNS, "reh:disk").bytes_le
+    entries = b""
+    for name, first, size in LAYOUT:
+        last = first + size - 1 if size else backup_ent_lba - 1
+        entries += entry_bytes(first, last, name)
+    ent_crc = zlib.crc32(entries) & 0xFFFFFFFF
+
+    with open(args.out, "wb") as f:
+        # protective MBR
+        mbr = bytearray(SECT)
+        part = bytearray(16)
+        part[4] = 0xEE
+        part[8] = 0xEE
+        part[12:16] = struct.pack("<I", 1)
+        part[16:20] = struct.pack("<I", total - 1)
+        mbr[0x1BE:0x1CE + 1] = part
+        mbr[0x1FE:0x200] = b"\x55\xAA"
+        f.seek(0); f.write(bytes(mbr))
+        # primary GPT
+        f.seek(1 * SECT)
+        f.write(header_bytes(1, total - 1, first_usable, last_usable,
+                             disk_guid, 2, nent, ent_crc))
+        f.seek(2 * SECT)
+        f.write(entries.ljust(per * SECT, b"\0"))
+        # backup GPT
+        f.seek(backup_ent_lba * SECT)
+        f.write(entries.ljust(per * SECT, b"\0"))
+        f.seek((total - 1) * SECT)
+        f.write(header_bytes(total - 1, 1, first_usable, last_usable,
+                             disk_guid, backup_ent_lba, nent, ent_crc))
+        # idb at LBA64 (real BootROM slot; contents = QIDB host file)
+        if args.idb:
+            f.seek(64 * SECT)
+            f.write(open(args.idb, "rb").read())
+        if args.uboot:
+            for nm, first, size in LAYOUT:
+                if nm == "uboot":
+                    data = open(args.uboot, "rb").read()
+                    assert len(data) <= size * SECT
+                    f.seek(first * SECT)
+                    f.write(data)
+        if args.rootfs_a:
+            for nm, first, _ in LAYOUT:
+                if nm == "rootfs_a":
+                    f.seek(first * SECT)
+                    f.write(open(args.rootfs_a, "rb").read())
+        # misc: AvbABData at +ABC_OFF (SPL misc+2048 contract)
+        for nm, first, _ in LAYOUT:
+            if nm == "misc":
+                f.seek(first * SECT + ABC_OFF)
+                f.write(pack_abc(new_state(a_good=False)))
+        f.truncate(total * SECT)
+    print("wrote %s total=%dLB(=%dGiB sparse) backup_ent_lba=%x"
+          % (args.out, total, args.gib, backup_ent_lba))
+
+
+if __name__ == "__main__":
+    main()

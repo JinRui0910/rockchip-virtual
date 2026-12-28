@@ -1,0 +1,5 @@
+qemu/
+imgs/
+logs/
+__pycache__/
+*.o
