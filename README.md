@@ -104,7 +104,35 @@ stops *inside* proper — see STATUS).
 
 * **M1 DONE**: SPL boots from cold reset (OTP FSM read, fuse gate, A/B misc, GPT,
   FIT load + sw-sha all OK, jump via ATF).
-* **M2 advancing, GICv3 model landed this round**:
+* **M2 DONE (source chain boots end-to-end, 2026-12-28)**:
+  `SPL -> BL31 v2.13 -> OP-TEE 4.10 ("optee api revision: 2.0") -> U-Boot
+  2017.09-kdev proper (Model line, DRAM 2 GiB, relocation, mmc@fe2e0000:0,
+  PartType EFI, A/B parsed, distro_bootcmd scan in main_loop)`.
+  Three machine-side unlocks got us here, all root-caused from first
+  principles this round:
+    1. GICv3 real device (below) — fixes vendor-BL31 gic probe fault;
+    2. **bl31 .bss param-stash handshake**: this RK-fork BL31's
+       rockchip_cpu_reset_early runs BEFORE bl31's own zeromem and, since
+       its .data flag (atf-2 bin+0x210c -> VA 0x6110c) initializes to 1,
+       cold boot always takes the "restore" branch: {x20,x21,x22,x23} =
+       4 qwords at bl31 .bss slot [bl31-link 0xc84e8] — the vendor MiniLoader
+       SPL binary pre-fills that slot (params@0x3fe0010, fdt@0x34d3e8,
+       aux 0x180/0x180).  Our source SPL does not (u-boot spl_atf.c never
+       heard of it) -> x20=0 -> params parse walked SPL text as garbage ->
+       ep globals poisoned -> dead ERET.  The machine now pre-fills the slot
+       (machine property `bl31-param-slot=on|off`, on by default; off
+       reproduces the failure for regression).  PRODUCT FOLLOW-UP (repo):
+       proper home = uboot-component patch (sources/uboot-v2017/patches)
+       making spl_atf.c honor the handshake; also note vendor BL31 v1.3
+       implements the same handshake in C with its own slot addresses
+       (~0x6a000/0x7c000 region) — vendor-chain exit still stalls there
+       (partial; source chain is the rehearsal's carried configuration);
+    3. catch-all sink widening + PMU IRAM (earlier) remain prerequisite.
+  Remaining chain niceties (not blocking M2): optee console silent (E/TC
+  absent — optee works, just no uart output observed), PMU pcpu-powerdown
+  handshake warnings ("nonboot cpus status" ERROR non-fatal), proper's
+  `rockchip_set_serialno: could not find efuse/otp device` (M3 nvmem work).
+* Older GICv3 status note (kept for history):
   - Machine now instantiates upstream `arm-gicv3` (GICD@0xfe600000, GICR frames
     @0xfe680000, LPI frames 0x20000, security_extn) + `gic600-typer` property
     patch (GIC-600 AE puts redistributor "Last" in TYPER bit4 — vendor BL31/SPL

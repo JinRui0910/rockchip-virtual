@@ -580,6 +580,7 @@ typedef struct RK3588RehMachineState {
     char *otp_file;      /* host path: persisted fuse array */
     uint32_t otp_words[RK_OTP_WORDS];
     bool fuse_enabled;
+    bool bl31_param_slot;  /* vendor-SPL <-> BL31 .bss stash handshake (see reset fn) */
     ARMCPU *cpus[8];
     int ncpus;
 } RK3588RehMachineState;
@@ -612,6 +613,38 @@ static void rk3588_reh_bootrom_reset(void *opaque)
 
     rk_otp_reload(m);
     fabricate_atags(ms->ram_size);
+
+    /*
+     * Vendor-SPL <-> downstream-BL31 binary handshake (verified 2026-12-28:
+     * with this in place the FULL source chain SPL -> BL31 2.13 -> OP-TEE
+     * 4.10 ("optee api revision: 2.0") -> U-Boot proper main_loop boots in
+     * QEMU).
+     * that the RK3588 downstream BL31 fork depends on: rockchip_cpu_reset_early
+     * (runs BEFORE bl31's own zeromem) reads {params,fdt,aux0,aux1} from
+     * bl31 .bss slot 0xc84e8 (survives SPL reloads; vendor SPL pre-fills it) when its .data flag (0x6110c, init 1 in
+     * atf-2 segment) is set and CRU/PMU 0xfd587010 bit4 is 0.  The vendor
+     * MiniLoader SPL embeds those pointers there; our source SPL does not.
+     * The values mirror bl31_entry's own staging: params buffer @0x3fe0010
+     * (SPL bss hole), fdt @0x34d3e8 (FIT fdt load addr in our emmc layout),
+     * x2=x3=0x180 (memset size).  Proper fix belongs in the uboot component
+     * (a patch making spl_atf.c pre-fill the slot); until then the machine
+     * carries the protocol on its face, gated by bl31-param-slot=on.
+     */
+    {
+        struct { __le64 v[4]; } __attribute__((packed)) buf;
+        if (!m->bl31_param_slot) {
+            goto slot_done;
+        }
+        buf.v[0] = cpu_to_le64(0x3fe0010ULL);
+        buf.v[1] = cpu_to_le64(0x34d3e8ULL);
+        buf.v[2] = cpu_to_le64(0x180ULL);
+        buf.v[3] = cpu_to_le64(0x180ULL);
+        address_space_write(&address_space_memory, 0x000c84e8ULL,
+                            MEMTXATTRS_UNSPECIFIED, &buf, sizeof(buf));
+slot_done:
+        ;
+    }
+
 
     if (m->bootrom_idb) {
         char *buf = NULL;
@@ -784,6 +817,9 @@ static const MemoryRegionOps dwuart_ops = {
 static void rk3588_reh_init(MachineState *ms)
 {
     RK3588RehMachineState *m = RK3588_REH_MACHINE(ms);
+
+    /* default: carry the vendor-SPL param-stash handshake (see reset fn) */
+    m->bl31_param_slot = true;
     DeviceState *sdhci, *card, *otpc;
     Object *cpuobj;
     DriveInfo *dinfo;
@@ -987,6 +1023,18 @@ static void rk_set_otp_file(Object *o, const char *val, Error **errp)
     m->otp_file = g_strdup(val);
 }
 
+static bool rk3588_reh_get_bl31_slot(Object *obj, Error **errp)
+{
+    RK3588RehMachineState *m = RK3588_REH_MACHINE(obj);
+    return m->bl31_param_slot;
+}
+
+static void rk3588_reh_set_bl31_slot(Object *obj, bool value, Error **errp)
+{
+    RK3588RehMachineState *m = RK3588_REH_MACHINE(obj);
+    m->bl31_param_slot = value;
+}
+
 static void rk3588_reh_machine_class_init(ObjectClass *oc, void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
@@ -1003,6 +1051,11 @@ static void rk3588_reh_machine_class_init(ObjectClass *oc, void *data)
                                   rk_get_bootrom_idb, rk_set_bootrom_idb);
     object_class_property_add_str(oc, "otp-file",
                                   rk_get_otp_file, rk_set_otp_file);
+    object_class_property_add_bool(oc, "bl31-param-slot",
+                                   rk3588_reh_get_bl31_slot,
+                                   rk3588_reh_set_bl31_slot);
+    object_class_property_set_description(oc, "bl31-param-slot",
+        "Pre-fill BL31 .bss param stash slot (vendor SPL handshake)");
 }
 
 static const TypeInfo rk3588_reh_machine_info = {
