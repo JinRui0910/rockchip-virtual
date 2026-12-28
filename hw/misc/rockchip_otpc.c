@@ -183,17 +183,14 @@ static void rk_otpc_reset(DeviceState *dev)
     if (!s->loaded) {
         s->loaded = true;
         if (s->otp_file && g_file_test(s->otp_file, G_FILE_TEST_EXISTS)) {
-            if (g_file_get_contents(s->otp_file, NULL, NULL, NULL)) {
-                /* re-read via mapped API to keep size safe */
-                GMappedFile *mf = g_mapped_file_new(s->otp_file, FALSE, NULL);
-                if (mf) {
-                    size_t len = g_mapped_file_get_length(mf);
-                    if (len > sizeof(s->words)) {
-                        len = sizeof(s->words);
-                    }
-                    memcpy(s->words, g_mapped_file_get_contents(mf), len);
-                    g_mapped_file_unref(mf);
+            GMappedFile *mf = g_mapped_file_new(s->otp_file, FALSE, NULL);
+            if (mf) {
+                size_t len = g_mapped_file_get_length(mf);
+                if (len > sizeof(s->words)) {
+                    len = sizeof(s->words);
                 }
+                memcpy(s->words, g_mapped_file_get_contents(mf), len);
+                g_mapped_file_unref(mf);
             }
         }
     }

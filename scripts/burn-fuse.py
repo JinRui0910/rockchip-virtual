@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""rk3588-qemu fuse rehearsal tool.
+
+*** SAFETY / SCOPE ***
+This tool ONLY mutates the QEMU model's OTP backing file (imgs/otp.bin by
+default).  That file is RAM-array state for the rockchip-otpc device model.
+It is NOT, and can never become, a tool for real hardware: nothing here
+talks to /dev, USB, maskrom, or any vendor burn utility; the real device
+fuses are one-shot and out of scope for this repo BY DESIGN.
+
+Layout (matches hw/misc/rockchip_otpc.c + bootrom verify + vendor .S):
+  word[8]       : low byte 0xff => secure boot ENABLE (SPL reads this via
+                  OTP address 0x20; bootrom mirror checks same byte)
+  words[0x270+i]: 8 LE words = 32-byte SHA-256 fingerprint of the QIDB
+                  RSA-4096 public key blob (fuse byte offset 0x9C0; vendor
+                  .S driver blacklists 0x9C0-0x9FF = secure region)
+Semantics one-shot OR like silicon: every burn only sets bits (value |= old).
+"""
+import argparse, hashlib, struct, sys
+
+WORDS = 0x400
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--otp", default="imgs/otp.bin")
+    ap.add_argument("--enable-secure-boot", action="store_true",
+                    help="burn word[8] |= 0xff (secure boot enable byte)")
+    ap.add_argument("--fingerprint-from", metavar="BIN",
+                    help="32-byte file (mkqidb --fingerprint-out) burned to words 0x270..0x277")
+    ap.add_argument("--pubkey-from", metavar="PEM",
+                    help="or compute fingerprint from the QIDB public key PEM (openssl)")
+    ap.add_argument("--reset", action="store_true",
+                    help="MODEL reset only: zero the whole array (rehearsal restart)")
+    ap.add_argument("--show", action="store_true")
+    args = ap.parse_args()
+
+    try:
+        w = struct.unpack("<%dI" % WORDS, open(args.otp, "rb").read())
+    except (FileNotFoundError, ValueError):
+        w = (0,) * WORDS
+    w = list(w)
+
+    print("=== rk3588-qemu MODEL fuse tool (imgs/otp.bin only — never real fuses) ===")
+
+    if args.reset:
+        w = [0] * WORDS
+        print("model OTP zeroed (rehearsal reset)")
+
+    if args.enable_secure_boot:
+        old = w[8]
+        w[8] |= 0xff
+        print("word[8]: %08x -> %08x" % (old, w[8]))
+
+    fp = None
+    if args.fingerprint_from:
+        fp = open(args.fingerprint_from, "rb").read()
+        if len(fp) != 32:
+            sys.exit("fingerprint file must be 32 bytes")
+    elif args.pubkey_from:
+        import subprocess
+        der = subprocess.check_output(
+            ["openssl", "rsa", "-pubout", "-outform", "DER", "-in", args.pubkey_from])
+        # QIDB pubkey blob = n(512)||e(4) per scripts/mkqidb.py assemble();
+        # reproduce via its rsa_pubkey helper for byte-exactness
+        sys.path.insert(0, __file__.rsplit("/", 1)[0])
+        import mkqidb
+        blob = mkqidb.rsa_pubkey(args.pubkey_from)
+        fp = hashlib.sha256(blob).digest()
+    if fp:
+        dig = fp
+        for i in range(8):
+            idx = 0x270 + i
+            old = w[idx]
+            w[idx] |= struct.unpack_from("<I", dig, i * 4)[0]
+            print("word[0x%x]: %08x -> %08x" % (idx, old, w[idx]))
+
+    if args.show or args.reset or args.enable_secure_boot or fp:
+        open(args.otp, "wb").write(struct.pack("<%dI" % WORDS, *w))
+        print("wrote %s" % args.otp)
+
+    print("secure-boot enable byte: 0x%02x (%s)" %
+          (w[8] & 0xff, "ENABLED" if (w[8] & 0xff) == 0xff else "disabled"))
+    print("OTP_RSA_HASH region:", " ".join("%08x" % w[0x270 + i] for i in range(8)))
+
+main()

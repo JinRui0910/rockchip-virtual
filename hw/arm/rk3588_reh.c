@@ -326,7 +326,8 @@ static bool pkcs1_v15_check_sha256(const Bn *m, const uint8_t *digest)
     if (em[0] != 0x00 || em[1] != 0x01) {
         return false;
     }
-    k = sizeof(em) - sizeof(di) - 32; /* position of 0x00 separator */
+    /* EMSA: 00 01 FF* 00 || DI(19) || digest(32) => sep at 512-1-19-32 */
+    k = sizeof(em) - 1 - sizeof(di) - 32; /* position of the 0x00 separator */
     for (i = 2; i < k; i++) {
         if (em[i] != 0xff) {
             return false;
@@ -619,7 +620,7 @@ static void rk3588_reh_bootrom_reset(void *opaque)
      * with this in place the FULL source chain SPL -> BL31 2.13 -> OP-TEE
      * 4.10 ("optee api revision: 2.0") -> U-Boot proper main_loop boots in
      * QEMU).
-     * that the RK3588 downstream BL31 fork depends on: rockchip_cpu_reset_early
+     * The RK3588 downstream BL31 fork depends on: rockchip_cpu_reset_early
      * (runs BEFORE bl31's own zeromem) reads {params,fdt,aux0,aux1} from
      * bl31 .bss slot 0xc84e8 (survives SPL reloads; vendor SPL pre-fills it) when its .data flag (0x6110c, init 1 in
      * atf-2 segment) is set and CRU/PMU 0xfd587010 bit4 is 0.  The vendor

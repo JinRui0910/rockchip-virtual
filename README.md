@@ -104,6 +104,28 @@ stops *inside* proper — see STATUS).
 
 * **M1 DONE**: SPL boots from cold reset (OTP FSM read, fuse gate, A/B misc, GPT,
   FIT load + sw-sha all OK, jump via ATF).
+* **M3 gates LIVE (2026-12-28, `scripts/secure-boot-demo.sh`)**: full
+  matrix verified against the in-machine BootROM RSA-4096 (fixed-size
+  bignum modexp) + fuse fingerprint (sha256(n||e||c) vs OTP words
+  0x270..0x277 = byte offset 0x9C0, vendor secure-region layout):
+    unsigned+fuse-off -> boots; fuse-on+unsigned -> REFUSED;
+    fuse-on+wrong-fp -> REFUSED; fuse-on+signed -> BootROM PASSES, SPL
+    reads word[8] via real OTPC FSM and flips to `Verified-boot: 1`,
+    then SPL's own policy refuses our unsigned uboot FIT
+    ("Verified-boot requires CONFIG_SPL_FIT_SIGNATURE enabled") and
+    enters the board reset loop — faithful vendor behavior.
+    One bit flipped in the hashed span -> REFUSED (RSA).
+  RSA-side bug found and fixed here: PKCS#1 decode separator offset
+  (512-1-19-32), python tri-test localized it.
+  **PRODUCT FINDING (critical for the repo)**: source-mode SPL builds
+  (CONFIG_SPL_FIT_SIGNATURE unset) + burned secure-boot fuse =
+  unbootable reset loop. Any fuse rehearsal on real silicon MUST ship a
+  signed uboot FIT first: enable CONFIG(_SPL)_FIT_SIGNATURE, sign the ITS
+  (mkimage -k/-K, x509 keypair), embed the pubkey /signature node in the
+  SPL dtb, re-sign QIDB (SPL bytes change). Patch 0001 already wires the
+  upstream OP-TEE rk_secure_boot PTA (0x5cfa57f6… GET_INFO{enabled,
+  simulation, hash[32]}) as the source-mode vboot-key fallback — the
+  signed-FIT step must reconcile with that hash path.
 * **M2 DONE (source chain boots end-to-end, 2026-12-28)**:
   `SPL -> BL31 v2.13 -> OP-TEE 4.10 ("optee api revision: 2.0") -> U-Boot
   2017.09-kdev proper (Model line, DRAM 2 GiB, relocation, mmc@fe2e0000:0,
