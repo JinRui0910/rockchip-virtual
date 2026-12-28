@@ -60,7 +60,6 @@ struct RockchipOtpcState {
     uint32_t pdin;        /* program data input */
     uint32_t dout[8];     /* latched read outputs */
     uint32_t int_st;
-    uint32_t intlog;      /* RD_DONE/WR_DONE; W1C */
 
     char *otp_file;       /* persistence path (optional) */
     bool loaded;
@@ -120,10 +119,6 @@ static uint64_t rk_otpc_read(void *opaque, hwaddr offset, unsigned size)
     case OTPC_PDIN0:
         return s->pdin;
     case OTPC_INT_ST:
-        if (s->intlog++ < 6) {
-            error_report("otpc dbg: read INT_ST -> 0x%x (ctrl 0x%08x)",
-                         s->int_st, s->ctrl);
-        }
         return s->int_st;
     default:
         if (offset >= OTPC_DOUT0 && offset < OTPC_DOUT0 + 8 * 4) {
@@ -144,10 +139,8 @@ static void rk_otpc_write(void *opaque, hwaddr offset, uint64_t val,
     switch (offset) {
     case OTPC_AUTO_CTRL:
         s->ctrl = (uint32_t)val;
-        error_report("otpc dbg: CTRL <= 0x%08x (sz %u)", (uint32_t)val, size);
         break;
     case OTPC_AUTO_EN:
-        error_report("otpc dbg: EN <= %d ctrl=0x%08x", (int)(val & 1), s->ctrl);
         if (val & 1) {
             rk_otpc_kick(s);
         }

@@ -312,7 +312,6 @@ static bool pkcs1_v15_check_sha256(const Bn *m, const uint8_t *digest)
     };
     uint8_t em[512];
     size_t i, k;
-    int lim, sh;
 
     memset(em, 0, sizeof(em));
     for (i = 0; i < BN_WORDS; i++) {
@@ -610,7 +609,6 @@ static void rk3588_reh_bootrom_reset(void *opaque)
     MachineState *ms = MACHINE(m);
     char reason[160] = "no container (bare blob mode)";
     int64_t entry_pc = -1;
-    int i;
 
     rk_otp_reload(m);
     fabricate_atags(ms->ram_size);
@@ -866,7 +864,7 @@ static void rk3588_reh_init(MachineState *ms)
     /* CRU @ fd7c0000: PLL lock semantics (see comment above) */
     {
         MemoryRegion *cru = g_new(MemoryRegion, 1);
-        memory_region_init_io(cru, OBJECT(otpc), &cru_ops, NULL,
+        memory_region_init_io(cru, OBJECT(m), &cru_ops, NULL,
                               "rk3588-cru", 0x5c000);
         memory_region_add_subregion(get_system_memory(), 0xfd7c0000ULL,
                                     cru);
@@ -930,7 +928,7 @@ static void rk3588_reh_init(MachineState *ms)
         }
         if (i > 0) {
             /* real BootROM releases only the primary core */
-            qdev_prop_set_bit(cpuobj, "start-powered-off", true);
+            qdev_prop_set_bit(DEVICE(cpuobj), "start-powered-off", true);
         }
         qdev_realize(DEVICE(cpuobj), NULL, &error_fatal);
         m->cpus[m->ncpus++] = ARM_CPU(cpuobj);
@@ -971,7 +969,7 @@ static void rk3588_reh_init(MachineState *ms)
         qdev_prop_set_bit(gicdev, "has-security-extensions", true);
         /* RK3588-reh: GIC-600 puts TYPER "Last" in bit 4 (see model patch) */
         qdev_prop_set_bit(gicdev, "gic600-typer", true);
-        object_property_set_link(gicdev, "sysmem",
+        object_property_set_link(OBJECT(gicdev), "sysmem",
                                   OBJECT(get_system_memory()), &error_fatal);
         qlist_append_int(rc, ms->smp.cpus);
         qdev_prop_set_array(gicdev, "redist-region-count", rc);
