@@ -40,6 +40,8 @@
 #include "hw/sd/sd.h"
 #include "hw/char/serial.h"
 #include "hw/misc/rockchip_otpc.h"
+#include "hw/intc/arm_gicv3_common.h"
+#include "qapi/qmp/qlist.h"
 #include "sysemu/reset.h"
 #include "sysemu/blockdev.h"
 #include "sysemu/block-backend.h"
@@ -895,6 +897,47 @@ static void rk3588_reh_init(MachineState *ms)
                                     0xfeb50000ULL + 0x20, dw);
     }
 
+
+    /*
+     * GICv3 (GIC-600 flavour per vendor): GICD @0xfe600000, GICR frames
+     * @0xfe680000 (vendor rk3588s.dtsi reg cells and bl31 PLAT_GICR_BASE
+     * = base+0x80000 agree).  LPI frames (0x20000 stride) because the
+     * platform ITS lives at 0xfe640000 (we do not model ITS itself).
+     * Without a real redistributor model the BL31 gicv3 rdist walk spins
+     * on TYPER==0 (never "Last") and faults out of the EL3 xlat.
+     */
+    {
+        DeviceState *gicdev = qdev_new("arm-gicv3"); /* concrete GICv3 class */
+        SysBusDevice *gicbus = SYS_BUS_DEVICE(gicdev);
+        QList *rc = qlist_new();
+
+        qdev_prop_set_uint32(gicdev, "num-cpu", ms->smp.cpus);
+        qdev_prop_set_uint32(gicdev, "num-irq", 992);
+        qdev_prop_set_bit(gicdev, "has-lpi", true);
+        qdev_prop_set_bit(gicdev, "has-security-extensions", true);
+        /* RK3588-reh: GIC-600 puts TYPER "Last" in bit 4 (see model patch) */
+        qdev_prop_set_bit(gicdev, "gic600-typer", true);
+        object_property_set_link(gicdev, "sysmem",
+                                  OBJECT(get_system_memory()), &error_fatal);
+        qlist_append_int(rc, ms->smp.cpus);
+        qdev_prop_set_array(gicdev, "redist-region-count", rc);
+        sysbus_realize_and_unref(gicbus, &error_fatal);
+        sysbus_mmio_map(gicbus, 0, 0xfe600000ULL);
+        sysbus_mmio_map(gicbus, 1, 0xfe680000ULL);
+
+        /* GIC outputs -> CPU inputs; timer/maintenance PPIs left unwired
+         * (boot loaders poll arch timers; Linux-level use is out of scope) */
+        for (i = 0; i < ms->smp.cpus; i++) {
+            DeviceState *cpudev = DEVICE(qemu_get_cpu(i));
+            sysbus_connect_irq(gicbus, i, qdev_get_gpio_in(cpudev, ARM_CPU_IRQ));
+            sysbus_connect_irq(gicbus, i + ms->smp.cpus,
+                               qdev_get_gpio_in(cpudev, ARM_CPU_FIQ));
+            sysbus_connect_irq(gicbus, i + 2 * ms->smp.cpus,
+                               qdev_get_gpio_in(cpudev, ARM_CPU_VIRQ));
+            sysbus_connect_irq(gicbus, i + 3 * ms->smp.cpus,
+                               qdev_get_gpio_in(cpudev, ARM_CPU_VFIQ));
+        }
+    }
 
     /* eMMC host @ fe2e0000 (dwcmshc sdhci in SPL dtb); SD slot fe2c0000
      * intentionally left as sink (empty-slot emulation) */
