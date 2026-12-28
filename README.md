@@ -106,10 +106,26 @@ stops *inside* proper — see STATUS).
   OTP read via FSM, Verified-boot:0 from fuse byte, A/B misc parse, GPT read, FIT load +
   **software sha256 all-OK**, jump via ATF).
 * **M2 in progress**: BL31 (source 2.13, repo patches) cold-boots completely on EL3
-  (banner ✓, params chain accepted ✓, next-entry prep + el3_exit reached). U-Boot proper
-  entered but produces no banner then triggers a PSCI SYSTEM_RESET (SMC) — open issue:
-  next PC-histogram in u-boot ELF. optee(tee-raw.bin) leg: currently crashes/SMC-resets
-  inside optee when included (open issue; separate debug).
+  (banner ✓, params chain accepted ✓, next-entry prep + el3_exit reached, optee gets
+  control via the param chain — with optee removed from the FIT, next_entry_info stays
+  empty and bl31 parks at print_entry_point_info+16: the handoff machinery up to
+  EL3-exit is proven). Open sub-problems, in priority order:
+    1. optee leg (tee-raw.bin loaded @0x8400000 with bl31's shm at 0x84084000,
+       16-thread CFG_CORE_* config from the repo's 441e7f7f optee build): after entry,
+       EL3-side PC samples land in bl31 vector/handler regions and an OEM-namespace
+       fast SMC 0xC4000020 is observed; no E/TC output ever reaches the console.
+       Next move: gdb hbreak at 0x8400000, tee.elf symbolization inside 0x8400000+
+       range, find where optee dies (device gap vs config), then model the gap.
+    2. U-Boot proper banner after optee (never reached yet).
+  Note on the FIT no-optee experiment: SPL's spl_invoke_atf fallback for a missing
+  optee node returns garbage (entry_point_bl32_entry is never assigned when the find
+  fails) — so 'optee removed' only isolates bl31's own path, it is not a valid
+  full-chain configuration. optee stays in the chain; debug it directly.
+  Note on bootrom trampoline: SPL's secondary-boot literal pool (word0 branch target
+  table, SPL_STACK 0x3fe0000 & CPU-release literals) sits at image offsets 0x18-0x34;
+  keep trampoline writes clear of guest literal pools (current hole at 0x3fe0000
+  overlaps the SPL bss PT_LOAD but SPL writes it as bss afterwards — verified OK so
+  far; re-check when reloc paths change).
 * **M3 pending**: signed QIDB + fingerprint/enable fuse burn rehearsal (burn-fuse tool not
   written yet — will only ever write model otp-file), then BootROM refusal demo.
 
