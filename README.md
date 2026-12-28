@@ -104,6 +104,34 @@ stops *inside* proper — see STATUS).
 
 * **M1 DONE**: SPL boots from cold reset (OTP FSM read, fuse gate, A/B misc, GPT,
   FIT load + sw-sha all OK, jump via ATF).
+* **M3 signed-FIT attempt (2026-12-28, open item — honest status)**:
+  enabling CONFIG_SPL_FIT_SIGNATURE in a scratch uboot build exposed a
+  deep source/vendor divergence: the vendor SPL boot handoff (_main
+  fragments with hand-placed literals, gd == sp == early-malloc region at
+  0x3f5fe30, reloc accounting) breaks when the config changes: the
+  signed-build SPL takes a poison SP (0x80000002241102 = malloc'd FIT
+  header | flags) inside board_init_r — the first fault is in an error
+  printf path, i.e. the vendor .S/C gd-offset contract assumes the vendor
+  build's exact layout. Reproducing signed SPL boot from source mode
+  requires SPL-side patches aligning that contract (next product item;
+  NOT required for the working unsigned rehearsal chain, which remains
+  green in CI: bootrom gates + SPL->BL31->TEE->U-Boot all pass).
+  Useful knowledge harvested from the attempt (product-ready):
+    - mkimage -k requires CONFIG_FIT_SIGNATURE (host gate) AND ITS
+      `sign-images = "firmware","loadables"` inside the signature node
+      (default list is kernel/fdt only -> silent -ENOMSG otherwise);
+    - `mkimage -K <dtb>` writes the rk key node (rsa,modulus /
+      rsa,exponent-BN / rsa,np / rsa,c / r-squared + hash@np and hash@c
+      pin subnodes) — this fork's sign-tools are rk-native;
+    - keydest nodes lack `required = "conf"` out of the box — without it
+      fit_config_verify_required_sigs SILENTLY SKIPS verification
+      (fdtput required="conf" is mandatory);
+    - SPL_FIT_SIGNATURE also forces SPL_HASH_SUPPORT (progressive lookup)
+      and grows .bss past the vendor CONFIG_SPL_STACK margin;
+    - rk SPL reads OTP word[8] (0x20) + pins pubkey hash at words
+      0x270..0x277 (byte 0x9C0) = exactly our model layout; enrollment
+      path (fuse unset) auto-burns sha256(n||e||np) via the OTPC write
+      FSM our device model already implements.
 * **M3 gates LIVE (2026-12-28, `scripts/secure-boot-demo.sh`)**: full
   matrix verified against the in-machine BootROM RSA-4096 (fixed-size
   bignum modexp) + fuse fingerprint (sha256(n||e||c) vs OTP words

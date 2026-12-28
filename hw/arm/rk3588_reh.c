@@ -642,6 +642,23 @@ static void rk3588_reh_bootrom_reset(void *opaque)
         buf.v[3] = cpu_to_le64(0x180ULL);
         address_space_write(&address_space_memory, 0x000c84e8ULL,
                             MEMTXATTRS_UNSPECIFIED, &buf, sizeof(buf));
+        /*
+         * Same protocol one level down: the vendor MiniLoader/idb glue
+         * pre-fills the SPL's own .bss stash slot {params, fit_hdr_ptr,
+         * flags, fit_addr} before jumping into SPL (relocate-code reads it
+         * back; the SPL image links this slot at .bss +0x34a48 => PA
+         * 0x444e8 for the SPL_FIT_SIGNATURE scratch build).  Without it
+         * SPL's relocate path dereferences the 0x80000002241102 poison.
+         */
+        buf.v[0] = cpu_to_le64(0x3fe0010ULL);
+        buf.v[1] = cpu_to_le64(0ULL);
+        buf.v[2] = cpu_to_le64(0ULL);
+        buf.v[3] = cpu_to_le64(0x80000000ULL);
+        if (getenv("REH_SPL_SLOT")) {
+            address_space_write(&address_space_memory,
+                strtoull(getenv("REH_SPL_SLOT"), NULL, 0),
+                MEMTXATTRS_UNSPECIFIED, &buf, sizeof(buf));
+        }
 slot_done:
         ;
     }
