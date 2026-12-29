@@ -1,0 +1,361 @@
+(a32c5f34c7...) + OK
+## Checking fdt 0x0034f378 ... sha256(a434b1c4fe...) + OK
+## Checking atf-2 0x0005f000 ... sha256(303e4d1ddd...) + OK
+## Checking atf-3 0xff100000 ... sha256(d2bc37840b...) + OK
+## Checking optee 0x08400000 ... sha256(0b371d8b3d...) + OK
+Jumping to U-Boot(0x00200000) via ARM Trusted Firmware(0x00040000)
+Total: 981.479/983.304 ms
+
+NOTICE:  BL31: v2.13.0(release):76456b9-dirty
+NOTICE:  BL31: Built : 14:51:03, Dec 25 2026
+ERROR:   nonboot cpus status(0) error!
+
+
+U-Boot 2017.09-kdev (Dec 30 2026 - 03:08:51 +0800)
+
+Model: Rockchip RK3588 Evaluation Board
+MPIDR: 0x80000000
+PreSerial: 2, raw, 0xfeb50000
+DRAM:  2 GiB
+Sysmem: init
+Relocation Offset: 7da10000
+Relocation fdt: 7b9f7da0 - 7b9fa043, kfdt: 7b9fa048 - 7b9fecd0
+CR: M/C/I
+Using default environment
+
+optee api revision: 2.0
+mmc@fe2c0000: 1, mmc@fe2e0000: 0
+Bootdev(atags): mmc 0
+MMC0: Legacy, 52Mhz
+PartType: EFI
+A/B-slot: _a, successful: 0, tries-remain: 4
+TEEC: Waring: Could not find security partition
+DM: v2
+Failed to mount ext2 filesystem...
+** Unrecognized filesystem type **
+*** fs_dev_desc information - BEGIN
+Number: 0
+HW Part: 0
+Type: 5
+Removable: 1
+Operation Flags: 0
+BLK Size: 512
+Vendor: Man 0000aa Snr adbeef00
+*** fs_dev_desc information - END
+*** fs_partition information - BEGIN
+Size: 512
+Name: uboot
+Type: U-Boot
+UUID: 8a3457a5-6806-5eb7-b49f-4267c25050f3
+*** fs_partition information - END
+Failed to load DTB, ret=-2
+No valid DTB, ret=-22
+Failed to get kernel dtb, ret=-22
+Model: Rockchip RK3588 Evaluation Board
+MPIDR: 0x80000000
+rockchip_set_serialno: could not find efuse/otp device
+Minidump: init...
+boot mode: None
+CLK: (sync kernel. arm: enter 1008000 KHz, init 1008000 KHz, kernel 0N/A)
+  b0pll 24000 KHz
+  b1pll 24000 KHz
+  lpll 24000 KHz
+  v0pll 24000 KHz
+  aupll 24000 KHz
+  cpll 24000 KHz
+  gpll 0 KHz
+  npll 24000 KHz
+  ppll 0 KHz
+  aclk_center_root 702000 KHz
+  pclk_center_root 200000 KHz
+  hclk_center_root 396000 KHz
+  aclk_center_low_root 500000 KHz
+  aclk_top_root 1188000 KHz
+  pclk_top_root 100000 KHz
+  aclk_low_top_root 1188000 KHz
+Net:   No ethernet found.
+Hit key to stop autoboot('CTRL+C'):  3  0 
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> 
+=> echo SHELL-ALIVE
+SHELL-ALIVE
+=> mmc dev 0 && mmc part
+switch to partitions #0, OK
+mmc0 is current device
+
+Partition Map for MMC device 0  --   Partition Type: EFI
+
+Part	Start LBA	End LBA		Name
+	Attributes
+	Type GUID
+	Partition GUID
+  1	0x00004000	0x00005fff	"uboot"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	8a3457a5-6806-5eb7-b49f-4267c25050f3
+  2	0x00006000	0x00007fff	"misc"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	14a614db-0c72-58a8-9434-eddaabab78eb
+  3	0x00008000	0x00027fff	"boot_a"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	ab9e7813-8800-50ac-96bc-c19cb6499ca7
+  4	0x000b8000	0x004b7fff	"rootfs_a"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	70a6b0a3-98d5-5d49-b5ea-26acccf5c1fa
+  5	0x004b8000	0x008b7fff	"rootfs_b"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	ab637eeb-8d7e-5298-8c5a-032417fc2cd9
+  6	0x008b8000	0x008d7fff	"boot_b"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	11c4bcc8-0eab-5de2-a25c-f342e4c9e676
+  7	0x008d8000	0x00fffffc	"userdata"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	a4b6573b-3a20-5618-a0d4-21042da47592
+=> run bootcmd
+switch to partitions #0, OK
+mmc0 is current device
+270 bytes read in 5 ms (52.7 KiB/s)
+## Executing script at 4a000000
+== RK3588-QEMU BOOTSCR-DEMO: script executed from ext4 on boot_a ==
+switch to partitions #0, OK
+mmc0 is current device
+
+Partition Map for MMC device 0  --   Partition Type: EFI
+
+Part	Start LBA	End LBA		Name
+	Attributes
+	Type GUID
+	Partition GUID
+  1	0x00004000	0x00005fff	"uboot"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	8a3457a5-6806-5eb7-b49f-4267c25050f3
+  2	0x00006000	0x00007fff	"misc"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	14a614db-0c72-58a8-9434-eddaabab78eb
+  3	0x00008000	0x00027fff	"boot_a"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	ab9e7813-8800-50ac-96bc-c19cb6499ca7
+  4	0x000b8000	0x004b7fff	"rootfs_a"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	70a6b0a3-98d5-5d49-b5ea-26acccf5c1fa
+  5	0x004b8000	0x008b7fff	"rootfs_b"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	ab637eeb-8d7e-5298-8c5a-032417fc2cd9
+  6	0x008b8000	0x008d7fff	"boot_b"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	11c4bcc8-0eab-5de2-a25c-f342e4c9e676
+  7	0x008d8000	0x00fffffc	"userdata"
+	attrs:	0x0000000000000000
+	type:	ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+	guid:	a4b6573b-3a20-5618-a0d4-21042da47592
+<DIR>       4096 .
+<DIR>       4096 ..
+<DIR>      16384 lost+found
+             270 boot.scr
+              90 hello.txt
+90 bytes read in 4 ms (21.5 KiB/s)
+4a000000: 72 6b 33 35 38 38 2d 71 65 6d 75 20 65 78 74 34    rk3588-qemu ext4
+4a000010: 20 70 61 79 6c 6f 61 64 20 64 65 6d 6f 2e 0a 73     payload demo..s
+4a000020: 69 67 6e 65 64 2d 6f 72 2d 75 6e 73 69 67 6e 65    igned-or-unsigne
+== BOOTSCR-DEMO-END ==
+=> ext4ls mmc 0:3 /
+<DIR>       4096 .
+<DIR>       4096 ..
+<DIR>      16384 lost+found
+             270 boot.scr
+              90 hello.txt
+=> ext4load mmc 0:3 0x4a000000 hello.txt
+90 bytes read in 4 ms (21.5 KiB/s)
+=> md.b 0x4a000000 30
+4a000000: 72 6b 33 35 38 38 2d 71 65 6d 75 20 65 78 74 34    rk3588-qemu ext4
+4a000010: 20 70 61 79 6c 6f 61 64 20 64 65 6d 6f 2e 0a 73     payload demo..s
+4a000020: 69 67 6e 65 64 2d 6f 72 2d 75 6e 73 69 67 6e 65    igned-or-unsigne
+=> print bootcmd
+bootcmd=mmc dev 0; ext4load mmc 0:3 0x4a000000 boot.scr; source 0x4a000000
+=> gpio status -a
+Bank gpio0:
+gpio00: input: 0 [ ]
+gpio01: input: 0 [ ]
+gpio02: input: 0 [ ]
+gpio03: input: 0 [ ]
+gpio04: input: 0 [ ]
+gpio05: input: 0 [ ]
+gpio06: input: 0 [ ]
+gpio07: input: 0 [ ]
+gpio08: input: 0 [ ]
+gpio09: input: 0 [ ]
+gpio010: input: 0 [ ]
+gpio011: input: 0 [ ]
+gpio012: input: 0 [ ]
+gpio013: input: 0 [ ]
+gpio014: input: 0 [ ]
+gpio015: input: 0 [ ]
+gpio016: input: 0 [ ]
+gpio017: input: 0 [ ]
+gpio018: input: 0 [ ]
+gpio019: input: 0 [ ]
+gpio020: input: 0 [ ]
+gpio021: input: 0 [ ]
+gpio022: input: 0 [ ]
+gpio023: input: 0 [ ]
+gpio024: input: 0 [ ]
+gpio025: input: 0 [ ]
+gpio026: input: 0 [ ]
+gpio027: input: 0 [ ]
+gpio028: input: 0 [ ]
+gpio029: input: 0 [ ]
+gpio030: input: 0 [ ]
+gpio031: input: 0 [ ]
+
+Bank gpio1:
+gpio10: input: 0 [ ]
+gpio11: input: 0 [ ]
+gpio12: input: 0 [ ]
+gpio13: input: 0 [ ]
+gpio14: input: 0 [ ]
+gpio15: input: 0 [ ]
+gpio16: input: 0 [ ]
+gpio17: input: 0 [ ]
+gpio18: input: 0 [ ]
+gpio19: input: 0 [ ]
+gpio110: input: 0 [ ]
+gpio111: input: 0 [ ]
+gpio112: input: 0 [ ]
+gpio113: input: 0 [ ]
+gpio114: input: 0 [ ]
+gpio115: input: 0 [ ]
+gpio116: input: 0 [ ]
+gpio117: input: 0 [ ]
+gpio118: input: 0 [ ]
+gpio119: input: 0 [ ]
+gpio120: input: 0 [ ]
+gpio121: input: 0 [ ]
+gpio122: input: 0 [ ]
+gpio123: input: 0 [ ]
+gpio124: input: 0 [ ]
+gpio125: input: 0 [ ]
+gpio126: input: 0 [ ]
+gpio127: input: 0 [ ]
+gpio128: input: 0 [ ]
+gpio129: input: 0 [ ]
+gpio130: input: 0 [ ]
+gpio131: input: 0 [ ]
+
+Bank gpio2:
+gpio20: input: 0 [ ]
+gpio21: input: 0 [ ]
+gpio22: input: 0 [ ]
+gpio23: input: 0 [ ]
+gpio24: input: 0 [ ]
+gpio25: input: 0 [ ]
+gpio26: input: 0 [ ]
+gpio27: input: 0 [ ]
+gpio28: input: 0 [ ]
+gpio29: input: 0 [ ]
+gpio210: input: 0 [ ]
+gpio211: input: 0 [ ]
+gpio212: input: 0 [ ]
+gpio213: input: 0 [ ]
+gpio214: input: 0 [ ]
+gpio215: input: 0 [ ]
+gpio216: input: 0 [ ]
+gpio217: input: 0 [ ]
+gpio218: input: 0 [ ]
+gpio219: input: 0 [ ]
+gpio220: input: 0 [ ]
+gpio221: input: 0 [ ]
+gpio222: input: 0 [ ]
+gpio223: input: 0 [ ]
+gpio224: input: 0 [ ]
+gpio225: input: 0 [ ]
+gpio226: input: 0 [ ]
+gpio227: input: 0 [ ]
+gpio228: input: 0 [ ]
+gpio229: input: 0 [ ]
+gpio230: input: 0 [ ]
+gpio231: input: 0 [ ]
+
+Bank gpio3:
+gpio30: input: 0 [ ]
+gpio31: input: 0 [ ]
+gpio32: input: 0 [ ]
+gpio33: input: 0 [ ]
+gpio34: input: 0 [ ]
+gpio35: input: 0 [ ]
+gpio36: input: 0 [ ]
+gpio37: input: 0 [ ]
+gpio38: input: 0 [ ]
+gpio39: input: 0 [ ]
+gpio310: input: 0 [ ]
+gpio311: input: 0 [ ]
+gpio312: input: 0 [ ]
+gpio313: input: 0 [ ]
+gpio314: input: 0 [ ]
+gpio315: input: 0 [ ]
+gpio316: input: 0 [ ]
+gpio317: input: 0 [ ]
+gpio318: input: 0 [ ]
+gpio319: input: 0 [ ]
+gpio320: input: 0 [ ]
+gpio321: input: 0 [ ]
+gpio322: input: 0 [ ]
+gpio323: input: 0 [ ]
+gpio324: input: 0 [ ]
+gpio325: input: 0 [ ]
+gpio326: input: 0 [ ]
+gpio327: input: 0 [ ]
+gpio328: input: 0 [ ]
+gpio329: input: 0 [ ]
+gpio330: input: 0 [ ]
+gpio331: input: 0 [ ]
+
+Bank gpio4:
+gpio40: input: 0 [ ]
+gpio41: input: 0 [ ]
+gpio42: input: 0 [ ]
+gpio43: input: 0 [ ]
+gpio44: input: 0 [ ]
+gpio45: input: 0 [ ]
+gpio46: input: 0 [ ]
+gpio47: input: 0 [ ]
+gpio48: input: 0 [ ]
+gpio49: input: 0 [ ]
+gpio410: input: 0 [ ]
+gpio411: input: 0 [ ]
+gpio412: input: 0 [ ]
+gpio413: input: 0 [ ]
+gpio414: input: 0 [ ]
+gpio415: input: 0 [ ]
+gpio416: input: 0 [ ]
+gpio417: input: 0 [ ]
+gpio418: input: 0 [ ]
+gpio419: input: 0 [ ]
+gpio420: input: 0 [ ]
+gpio421: input: 0 [ ]
+gpio422: input: 0 [ ]
+gpio423: input: 0 [ ]
+gpio424: input: 0 [ ]
+gpio425: input: 0 [ ]
+gpio426: input: 0 [ ]
+gpio427: input: 0 [ ]
+gpio428: input: 0 [ ]
+gpio429: input: 0 [ ]
+gpio430: input: 0 [ ]
+gpio431: input: 0 [ ]
+=> 

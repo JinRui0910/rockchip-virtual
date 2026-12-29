@@ -858,6 +858,36 @@ typedef struct {
     uint32_t mode, ie, auto_rqsts;
 } RehTrng;
 
+/*
+ * RK SARADC (v2 generation, 0xfec10000 on rk3588) minimal conversion stub.  The
+ * only consumer on this machine is drivers/adc/rockchip-saradc-v2.c via
+ * rockchip_dnl_key_pressed() in U-Boot proper: it programs the channel,
+ * waits a fixed 100us (no status polling) and reads data0..data15 at
+ * offsets 0x120..0x15c.  A floating input reads full-scale (0xFFF) on
+ * real silicon; the catch-all sink returned 0, which lands inside the
+ * driver's KEY_DOWN window (0..30) and gave every chain a phantom
+ * "download key pressed" -> recovery boot mode.  Data registers read
+ * 0xFFF, everything else 0; writes are dropped.
+ */
+static uint64_t saradc_read(void *op, hwaddr off, unsigned sz)
+{
+    if (off >= 0x120 && off <= 0x15c) {
+        return 0xFFF;
+    }
+    return 0;
+}
+
+static void saradc_write(void *op, hwaddr off, uint64_t v, unsigned sz)
+{
+}
+
+static const MemoryRegionOps saradc_ops = {
+    .read = saradc_read,
+    .write = saradc_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .impl = { .min_access_size = 4, .max_access_size = 4 },
+};
+
 static uint64_t trng_read(void *op, hwaddr off, unsigned sz)
 {
     RehTrng *t = op;
@@ -1007,6 +1037,14 @@ static void rk3588_reh_init(MachineState *ms)
                               "rk3588-trngv1", 0x1000);
         memory_region_add_subregion_overlap(get_system_memory(), 0xfe378000ULL,
                                             trng, 1);
+    }
+    /* RK SARADC at 0xfe110000 (see note above the ops) */
+    {
+        MemoryRegion *saradc = g_new(MemoryRegion, 1);
+        memory_region_init_io(saradc, OBJECT(m), &saradc_ops, NULL,
+                              "rk3588-saradc", 0x1000);
+        memory_region_add_subregion_overlap(get_system_memory(),
+                                            0xfec10000ULL, saradc, 1);
     }
 
     /* OTPC @ fe3a0000 */

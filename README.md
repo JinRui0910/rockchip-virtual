@@ -104,6 +104,49 @@ stops *inside* proper — see STATUS).
 
 * **M1 DONE**: SPL boots from cold reset (OTP FSM read, fuse gate, A/B misc, GPT,
   FIT load + sw-sha all OK, jump via ATF).
+* **Interactive shell + boot.scr-from-ext4 demo (2026-12-30)**:
+  `scripts/mkbootfs-demo.sh` builds a legacy-script image (boot.scr) plus
+  payload into a 16MB ext4 and drops it into the boot_a GPT partition
+  (LBA 0x8000) of `imgs/emmc-demo.img`; `scripts/shelldemo.py` boots the
+  source chain with the console on a QEMU `unix:` chardev socket,
+  interrupts autoboot, and asserts 11 markers end-to-end (banner,
+  optee api line, `=>` shell, `mmc part` shows boot_a, ext4 boot.scr
+  load, script auto-execution via `run bootcmd`, ext4ls hello.txt,
+  md payload ascii, END marker, env integrity).  All 11 PASS
+  (evidence/shell-demo.log).  Findings this demo surfaced about the
+  vendor fork (product notes, not model bugs):
+  1. SARADC phantom key: `rockchip_dnl_key_pressed()` treats ADC value
+     0..30 as "download key pressed"; with no saradc model the catch-all
+     sink read 0, so EVERY chain reported `download key pressed...
+     entering recovery mode` + recovery boot mode noise.  Fixed in the
+     machine: stub device at 0xfec10000 (rk3588 saradc0; NOT 0xfe110000)
+     whose data registers read 0xFFF (floating input = full scale).
+  2. Vendor CLI policy: `CONFIG_FIT_SIGNATURE` (proper-side) `select`s
+     `CONSOLE_DISABLE_CLI`, and `AVB_VBMETA_PUBLIC_KEY_VALIDATE` does
+     too — with verified boot on, this fork deliberately has NO shell
+     (`cli_loop` is an empty stub, then `panic("No CLI available")`).
+     The demo config keeps proper-side FIT_SIGNATURE off to keep the
+     shell; the crown signed chain (archived artifacts) is the
+     shell-less production posture.
+  3. `autoboot_command()` runs `autoboot_command_fail_handle()`
+     UNCONDITIONALLY after bootcmd returns (rc not checked): the rk
+     policy is that bootcmd must boot the kernel or never return;
+     returning means `reset` (A/B bootable) or fastusb.  Rehearsal
+     consequence: script-style bootcmds reset-loop unless run from the
+     shell (`run bootcmd` does not invoke fail_handle).
+  4. `CONFIG_IMAGE_FORMAT_LEGACY` is not defined by any rk header, so
+     `source` never accepted boot.scr in this fork (vendor flow uses
+     the rkimg loader).  Demo scratch defines it in evb_rk3588.h.
+  5. Header trap: `evb_rk3588.h` re-#defines `CONFIG_BOOTCOMMAND`
+     (from `RKIMG_BOOTCOMMAND`) AFTER including rk3588_common.h —
+     overrides put in the common header are silently lost; demo
+     bootcmd lives in evb_rk3588.h.
+  6. Model input pathing: the 16550 model has a 16-byte rx fifo; burst
+     writes from a socket driver overrun it mid-output (observed
+     "ext4ls" arriving as "4ls"); shelldemo.py types in 6B chunks.
+  Also `CONFIG_BOOTDELAY=1` default was not honored until the stale
+  scratch build artifacts were fully rebuilt (BOOTDELAY env is compiled
+  default-env; runtime bootdelay=0 before that was the M-era binary).
 * **Vendor board-BL31 leg, deep progress (2026-12-29)**:
   - SPL-side cold-boot stash patch now lands BOTH downstream slots
     (repo tf-a 2.13-rk .bss slot 0x000c84e8 and blob-atf bss hole
