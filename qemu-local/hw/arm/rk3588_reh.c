@@ -40,6 +40,7 @@
 #include "hw/sd/sd.h"
 #include "hw/char/serial.h"
 #include "hw/misc/rockchip_otpc.h"
+#include "target/arm/arm-powerctl.h"
 #include "hw/intc/arm_gicv3_common.h"
 #include "qapi/qmp/qlist.h"
 #include "sysemu/reset.h"
@@ -583,6 +584,9 @@ typedef struct RK3588RehMachineState {
     bool bl31_param_slot;  /* vendor-SPL <-> BL31 .bss stash handshake (see reset fn) */
     ARMCPU *cpus[8];
     int ncpus;
+    uint64_t bl31_warmboot; /* PSCI wake entry VA (0 = disabled); source
+                             * tf-a 2.13 build: platform_cpu_warmboot is
+                             * 0x50000 (nm bl31.elf) */
 } RK3588RehMachineState;
 
 DECLARE_INSTANCE_CHECKER(RK3588RehMachineState, RK3588_REH_MACHINE,
@@ -870,33 +874,47 @@ typedef struct {
  * 0xFFF, everything else 0; writes are dropped.
  */
 /*
- * PMU + SYSGRF power-status stubs (C-item, 2026-12-30).
+ * PMU + SYSGRF power-status stubs (C-item, 2026-12-30; wake hook 2026-12-31).
  *
  * Both the repo tf-a 2.13 (plat/rockchip/rk3588/drivers/pmu/pmu.c
  * rockchip_nonboot_cpus_off) and the board BL31 blob run a nonboot-CPU
  * power-down handshake at BL31 entry:
  *   poll (SYSGRF 0xfd58c000 + 0x38c) & SYS_GRF_BIG_CPUS_WFE(0xf0) == 0xf0
- *   ... SRAM mailbox writes @0xff000004/8 (already RAM-mapped here) ...
+ *   ... SRAM mailbox + sev() ...
  *   poll (PMU_BASE 0xfd8d0000 + PMU2_CLUSTER_ST 0x8080)
  *        & CLUSTER_STS_NONBOOT_CPUS_DWN(0xfe) == 0xfe
  * With both windows behind the catch-all sink the polls time out and BL31
- * prints "nonboot cpus status(0) error!" on every chain.  On this machine
- * nonboot cores are genuinely powered-off (start-powered-off), which is
- * exactly the end state the sequence is driving toward, so auto-assert
- * the two status words.  Writes are dropped; when PSCI CPU_on is modeled,
- * hook domain-power-on register writes here to cpu_set_powered_on().
- * TODO(PSCI): PMU aperture also spans PMU1 0xfd8d4000/PMU2 0xfd8d8000
- * domain-control offsets once an SMP guest needs real bring-up.
+ * prints "nonboot cpus status(0) error!" on every chain.  Nonboot cores
+ * are genuinely powered-off (start-powered-off), exactly the end state
+ * the handshake drives toward, so the two status words auto-assert.
+ *
+ * PSCI/SMP wake (C-2): tf-a cpus_power_domain_on() writes
+ * PMU2_CPU_AUTO_PWR_CON(i) = PMU_BASE+0x8010+i*4 in set/clear-mask form;
+ * the power-on tell is bit3 (core_pm_sft_wakeup_en) set in BOTH the mask
+ * (upper half) and value (lower half): (v & 0x00080008) == 0x00080008.
+ * Power-off (mask 0x3) and on_finish (clear-only 0xf) writes never set
+ * bit3 in the value half, so they cannot fire a wake.  On a real wake we
+ * call arm_set_cpu_on() (target/arm/arm-powerctl.c -- the same API the
+ * virt machine's PSCI device uses) starting the hart at EL3 on the
+ * bl31-warmboot property address: platform_cpu_warmboot in the rk fork
+ * reads cpuson_flags/.entry_point and, with no pending PSCI state, parks
+ * the hart in its WFE loop (TCG treats WFE as nop, a parked hart is
+ * harmless).  bl31-warmboot=0 (default) disables the hook: zero behavior
+ * change for existing rehearsal chains.
  */
+typedef struct RehPgrfTag {
+    struct RK3588RehMachineState *m;
+    int which; /* 0 = sysgrf, 1 = pmu */
+} RehPgrfTag;
+
 static uint64_t reh_pgrf_stub_read(void *op, hwaddr off, unsigned sz)
 {
-    /* opaque encodes window: 0 = sysgrf, 1 = pmu */
-    intptr_t which = (intptr_t)op;
+    RehPgrfTag *t = op;
 
-    if (which == 0 && off == 0x38c) {
+    if (t->which == 0 && off == 0x38c) {
         return 0xff; /* all cpus WFE state asserted */
     }
-    if (which == 1 && off == 0x8080) {
+    if (t->which == 1 && off == 0x8080) {
         return 0xFE; /* nonboot cpus reported down */
     }
     return 0;
@@ -904,6 +922,28 @@ static uint64_t reh_pgrf_stub_read(void *op, hwaddr off, unsigned sz)
 
 static void reh_pgrf_stub_write(void *op, hwaddr off, uint64_t v, unsigned sz)
 {
+    RehPgrfTag *t = op;
+    RK3588RehMachineState *m = t->m;
+    int core;
+
+    if (t->which != 1 || sz != 4) {
+        return;
+    }
+    if (m->bl31_warmboot == 0 || (m->bl31_warmboot & 3)) {
+        return;
+    }
+    if (off < 0x8010 || off > 0x802c) {
+        return;
+    }
+    if ((v & 0x00080008ULL) != 0x00080008ULL) {
+        return; /* not a software-wakeup set-write */
+    }
+    core = (int)((off - 0x8010) >> 2);
+    if (core < 0 || core >= m->ncpus) {
+        return;
+    }
+    (void)arm_set_cpu_on(m->cpus[core]->mp_affinity, m->bl31_warmboot,
+                         0, 3, true);
 }
 
 static const MemoryRegionOps reh_pgrf_stub_ops = {
@@ -1094,13 +1134,18 @@ static void rk3588_reh_init(MachineState *ms)
     {
         MemoryRegion *sysgrf = g_new(MemoryRegion, 1);
         MemoryRegion *pmu = g_new(MemoryRegion, 1);
+        RehPgrfTag *t0 = g_new0(RehPgrfTag, 1);
+        RehPgrfTag *t1 = g_new0(RehPgrfTag, 1);
+
+        t0->m = m; t0->which = 0;
+        t1->m = m; t1->which = 1;
         memory_region_init_io(sysgrf, OBJECT(m), &reh_pgrf_stub_ops,
-                              (void *)(intptr_t)0, "rk3588-sysgrf-stub",
+                              t0, "rk3588-sysgrf-stub",
                               0x1000);
         memory_region_add_subregion_overlap(get_system_memory(),
                                             0xfd58c000ULL, sysgrf, 1);
         memory_region_init_io(pmu, OBJECT(m), &reh_pgrf_stub_ops,
-                              (void *)(intptr_t)1, "rk3588-pmu-stub",
+                              t1, "rk3588-pmu-stub",
                               0x20000);
         memory_region_add_subregion_overlap(get_system_memory(),
                                             0xfd8d0000ULL, pmu, 1);
@@ -1275,6 +1320,28 @@ static void rk_set_otp_file(Object *o, const char *val, Error **errp)
     m->otp_file = g_strdup(val);
 }
 
+static void rk3588_reh_get_warmboot(Object *obj, Visitor *v,
+                                    const char *name, void *opaque,
+                                    Error **errp)
+{
+    RK3588RehMachineState *m = RK3588_REH_MACHINE(obj);
+    uint64_t value = m->bl31_warmboot;
+
+    visit_type_uint64(v, name, &value, errp);
+}
+
+static void rk3588_reh_set_warmboot(Object *obj, Visitor *v,
+                                    const char *name, void *opaque,
+                                    Error **errp)
+{
+    RK3588RehMachineState *m = RK3588_REH_MACHINE(obj);
+    uint64_t value;
+
+    if (visit_type_uint64(v, name, &value, errp)) {
+        m->bl31_warmboot = value;
+    }
+}
+
 static bool rk3588_reh_get_bl31_slot(Object *obj, Error **errp)
 {
     RK3588RehMachineState *m = RK3588_REH_MACHINE(obj);
@@ -1303,6 +1370,12 @@ static void rk3588_reh_machine_class_init(ObjectClass *oc, void *data)
                                   rk_get_bootrom_idb, rk_set_bootrom_idb);
     object_class_property_add_str(oc, "otp-file",
                                   rk_get_otp_file, rk_set_otp_file);
+    object_class_property_add(oc, "bl31-warmboot", "uint64",
+                              rk3588_reh_get_warmboot,
+                              rk3588_reh_set_warmboot, NULL, NULL);
+    object_class_property_set_description(oc, "bl31-warmboot",
+        "EL3 wake vector for PMU AUTO_PWR_CON software-wakeup (0=off; "
+        "source tf-a 2.13: 0x50000 = platform_cpu_warmboot)");
     object_class_property_add_bool(oc, "bl31-param-slot",
                                    rk3588_reh_get_bl31_slot,
                                    rk3588_reh_set_bl31_slot);

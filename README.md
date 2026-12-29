@@ -115,9 +115,29 @@ stops *inside* proper — see STATUS).
   start-powered-off, which is exactly the end state the handshake drives
   to). ERROR line is gone on both chains (evidence/src-chain-no-pmu-error
   .log); BL31 continues identically otherwise.
-  TODO(PSCI/SMP): real domain-on register -> `cpu_set_powered_on` hook is
-  the designed extension point (comment in hw/arm/rk3588_reh.c stub), to
-  be built when Linux bring-up (E) needs secondary harts.
+  C-2 wake hook (2026-12-31): the model now implements the power-on side
+  too.  tf-a `cpus_power_domain_on()` writes PMU2_CPU_AUTO_PWR_CON(i) =
+  PMU_BASE+0x8010+i*4 in set/clear-mask form; the wake tell is bit3
+  (core_pm_sft_wakeup_en) set in BOTH halves: `(v & 0x00080008) ==
+  0x00080008` (power-off mask-0x3 writes at boot correctly never fire --
+  live-traced: boot performs 0x00030001 clears only).  On a real wake the
+  model calls `arm_set_cpu_on()` (target/arm/arm-powerctl.c, same API the
+  virt machine's PSCI device uses) starting that hart at EL3 on the new
+  `bl31-warmboot` machine property (default 0 = hook disabled = zero
+  behavior change; source tf-a 2.13: 0x50000 = `platform_cpu_warmboot`
+  per nm bl31.elf).  The rk warmboot asm then reads cpuson_flags /
+  cpuson_entry_point and, with no pending PSCI state, parks the hart in
+  its WFE loop (TCG nops WFE -- parked harts are harmless), which is
+  exactly what an unclaimed wake does on silicon.
+  Demo: `scripts/pscidemo.py` 7/7 PASS (evidence/psci-wake-demo.log):
+  pre-state only CPU#0 running; shell issues a real guest-side
+  `mw 0xfd8d8014 0x00080008`; post-state CPU#1 [running] pc=0x50030
+  (warmboot prologue) while CPU#2/#3 stay off and CPU#0 stays alive.
+  Note: raw gdb `set *(int*)0xfd...` writes do NOT reach the device while
+  proper's MMU is on -- guest-side access (or VA-mapped write) is the
+  correct test path.  Remaining for full PSCI CPU_ON: a guest client
+  that drives bl31's SMC service so cpuson state is populated before the
+  wake (Linux bring-up E exercises exactly this).
 * **Interactive shell + boot.scr-from-ext4 demo (2026-12-30)**:
   `scripts/mkbootfs-demo.sh` builds a legacy-script image (boot.scr) plus
   payload into a 16MB ext4 and drops it into the boot_a GPT partition
