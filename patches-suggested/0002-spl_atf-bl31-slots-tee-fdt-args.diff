@@ -1,0 +1,76 @@
+--- a/common/spl/spl_atf.c
++++ b/common/spl/spl_atf.c
+@@ -122,6 +122,73 @@
+ 
+ 	bl31_params = bl2_plat_get_bl31_params(spl_image, bl32_entry, bl33_entry);
+ 
++	/*
++	 * RK downstream ATF forks (both the repo tf-a 2.13-rk build and
++	 * the prebuilt board v1.44/2.3-662 blob) carry the rk
++	 * rockchip_cpu_reset_early cold-boot restore, which takes its
++	 * {params,fdt,aux,aux} qwords from a slot fixed in THAT atf's own
++	 * link layout (measured on rk3588-qemu 2026-12-29):
++	 *   - repo tf-a 2.13-rk: .bss slot at 0x000c84e8;
++	 *   - board blob:        atf-1 load base + 0x3ee80 (bss hole).
++	 * Write both slots unconditionally: each is a dead/zeroed hole in
++	 * the other's image (verified), so this is safe whichever atf-1 is
++	 * loaded.  SPL-side knowledge of its own symbol addresses keeps
++	 * the params pointer exact under any SPL layout drift.
++	 *
++	 * The board OP-TEE (3.13 fork, both tee flavors in-tree) binds
++	 * TRNG rng@fe378000 & friends through the FDT handed to BL32 as
++	 * entry arg0/arg1; upstream-2017 args-zeroed left it blind.
++	 */
++	{
++		unsigned long long *slot;
++
++		slot = (unsigned long long *)0x000c84e8UL;
++		slot[0] = (unsigned long long)(uintptr_t)bl31_params;
++		slot[1] = (unsigned long long)(uintptr_t)fdt_addr;
++		slot[2] = 0x180; /* board-loader aux scratch mirror */
++		slot[3] = 0x180;
++
++		if (spl_image->load_addr && spl_image->size > 0x3ee80) {
++			slot = (unsigned long long *)(spl_image->load_addr +
++						      0x3ee80UL);
++			slot[0] = (unsigned long long)(uintptr_t)bl31_params;
++			slot[1] = (unsigned long long)(uintptr_t)fdt_addr;
++			slot[2] = 0x180;
++			slot[3] = 0x180;
++		}
++
++		/*
++		 * Only the newer board OP-TEE (rk fdt-driver generation,
++		 * carries the trng fdt driver) consumes arg0=fdt; the
++		 * in-tree source tee-raw (and 4.10) take the classic
++		 * zeroed args and choke on an FDT pointer, so detect the
++		 * tee flavor from its loaded image (bounded scan around
++		 * the BL32 entry/load address).
++		 */
++		if (bl32_entry != (uintptr_t)-1 &&
++		    bl2_to_bl31_params->bl32_ep_info) {
++			const char *t = (const char *)bl32_entry;
++			unsigned long tn;
++			bool tee_fdt_driven = false;
++			const char *needle = "wrong trng";
++
++			for (tn = 0; tn + 10 <= 0x80000; tn++) {
++				if (!memcmp(t + tn, needle, 10)) {
++					tee_fdt_driven = true;
++					break;
++				}
++			}
++			if (tee_fdt_driven) {
++				bl2_to_bl31_params->bl32_ep_info->args.arg0 =
++					(uintptr_t)fdt_addr;
++				if (fdt_addr)
++					bl2_to_bl31_params->bl32_ep_info->
++						args.arg1 =
++						fdt_totalsize((void *)fdt_addr);
++			}
++		}
++	}
++
+ 	atf_entry((void *)bl31_params, (void *)fdt_addr);
+ }
+ 

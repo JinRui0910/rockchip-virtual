@@ -772,8 +772,31 @@ slot_done:
  * sub-block bases: B0 0x50000, B1 0x52020, L 0x58040, V0 0x160,
  * AU 0x180, C 0x1A0, G 0x1C0, N 0x1E0, P 0x8200); rest is RAZ/WI.
  */
+/*
+ * Stateful upgrade (M3b, 2026-12-29): OP-TEE's rk_trng.c gates the TRNG
+ * through the CRU clock chain (enable -> poll "status mirror" at
+ * enable+0x400). Silicon reports a gate's status bit after programming
+ * it; plain RAZ made the clock enable time out, so the version register
+ * was never even read ("wrong trng version, actual = 00000000" with no
+ * sink hit). Keep written CRU words, mirror gate status reads from the
+ * matching enable word, and keep the PLL lock special-cases.
+ */
+static uint32_t *cru_state;        /* window 0xfd7c0000, 0x5c000 bytes */
+static bool cru_state_ready;
+
+static uint32_t cru_get(hwaddr off)
+{
+    if (!cru_state_ready) {
+        cru_state = g_new0(uint32_t, 0x5c000 / 4);
+        cru_state_ready = true;
+    }
+    return (off < 0x5c000) ? cru_state[off / 4] : 0;
+}
+
 static uint64_t cru_read(void *op, hwaddr off, unsigned sz)
 {
+    static int trace_budget = 60;
+    uint64_t trace_val;
     static const hwaddr cons[] = {
         0x50000, 0x52020, 0x58040,
         0x160, 0x180, 0x1a0, 0x1c0, 0x1e0,
@@ -783,15 +806,122 @@ static uint64_t cru_read(void *op, hwaddr off, unsigned sz)
 
     for (i = 0; i < ARRAY_SIZE(cons); i++) {
         if (off == cons[i] + 0x18) {
-            return 0x00008000; /* bit15: PLL locked */
+            trace_val = 0x00008000; /* bit15: PLL locked */
+            goto traced;
         }
     }
-    return 0;
+    /* gate status mirror: driver enabled at E, polls E+0x400 */
+    if (off >= 0x400 && off < 0x400 + 0x54000 && (off & 3) == 0) {
+        uint32_t en = cru_get(off - 0x400);
+        uint32_t self = cru_get(off);
+        trace_val = (uint64_t)(self | en);
+        goto traced;
+    }
+    trace_val = (off < 0x5c000 && (off & 3) == 0) ? cru_get(off) : 0;
+traced:
+    if (trace_budget > 0 && getenv("REH_CRU_TRACE")) {
+        trace_budget--;
+        error_report("cru-read  off %05x -> %08x", (uint32_t)off,
+                     (uint32_t)trace_val);
+    }
+    return trace_val;
 }
 
 static void cru_write(void *op, hwaddr off, uint64_t v, unsigned sz)
 {
+    if (getenv("REH_CRU_TRACE")) {
+        error_report("cru-write off %05x <- %08x", (uint32_t)off, (uint32_t)v);
+    }
+    if (off < 0x5c000 && (off & 3) == 0) {
+        (void)cru_get(0); /* ensure allocation */
+        cru_state[off / 4] = (uint32_t)v;
+    }
 }
+
+/*
+ * RK TRNG_V1 pseudo-device at 0xfe378000 (vendor OP-TEE
+ * core/drivers/rockchip/rk_trng.c; board fdt node rng@fe378000,
+ * compatible "rockchip,trngv1"). Contract mirrored from
+ * drivers/rng/rockchip_rng.c (u-boot twin driver):
+ *   0x00 CTRL   write 1 (RAND) starts one draw; read 0 (no busy)
+ *   0x08 MODE   kept
+ *   0x10 IE     kept
+ *   0x14 ISTAT  bit0 RAND_RDY sticky after a draw, W1C
+ *   0x20 RAND0..RAND7   entropy words, reseeded on every CTRL kick
+ *   0xF0 VERSION 0x000046BC
+ * Entropy comes from QEMU's host entropy source; this models the device
+ * for rehearsal guests only (no real-hardware fuse/rng paths involved).
+ */
+typedef struct {
+    uint32_t rand[8];
+    uint32_t istat;
+    uint32_t mode, ie, auto_rqsts;
+} RehTrng;
+
+static uint64_t trng_read(void *op, hwaddr off, unsigned sz)
+{
+    RehTrng *t = op;
+
+    switch (off) {
+    case 0x14:
+        return t->istat;
+    case 0x10:
+        return t->ie;
+    case 0x08:
+        return t->mode;
+    case 0x60:
+        return t->auto_rqsts;
+    case 0xf0:
+        return 0x000046BC;  /* TRNG_v1_VERSION_CODE */
+    case 0x00:
+        return 0;           /* not busy */
+    default:
+        if (off >= 0x20 && off < 0x40) {
+            return t->rand[(off - 0x20) / 4];
+        }
+        return 0;
+    }
+}
+
+static void trng_write(void *op, hwaddr off, uint64_t v, unsigned sz)
+{
+    RehTrng *t = op;
+
+    switch (off) {
+    case 0x00:
+        if (v & 1) {        /* CTRL_RAND: one draw */
+            {
+                uint32_t i;
+                for (i = 0; i < 8; i++) {
+                    t->rand[i] = (uint32_t)g_random_int();
+                }
+            }
+            t->istat |= 1;  /* RAND_RDY */
+        }
+        break;
+    case 0x14:
+        t->istat &= ~(uint32_t)v; /* W1C */
+        break;
+    case 0x10:
+        t->ie = (uint32_t)v;
+        break;
+    case 0x08:
+        t->mode = (uint32_t)v;
+        break;
+    case 0x60:
+        t->auto_rqsts = (uint32_t)v;
+        break;
+    default:
+        break;
+    }
+}
+
+static const MemoryRegionOps trng_ops = {
+    .read = trng_read,
+    .write = trng_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .impl = { .min_access_size = 4, .max_access_size = 4 },
+};
 
 static const MemoryRegionOps cru_ops = {
     .read = cru_read,
@@ -868,6 +998,15 @@ static void rk3588_reh_init(MachineState *ms)
                               "rk3588-cru", 0x5c000);
         memory_region_add_subregion(get_system_memory(), 0xfd7c0000ULL,
                                     cru);
+    }
+    /* RK TRNG_V1 at 0xfe378000 (priority above the catch-all sink) */
+    {
+        static RehTrng reh_trng;
+        MemoryRegion *trng = g_new(MemoryRegion, 1);
+        memory_region_init_io(trng, OBJECT(m), &trng_ops, &reh_trng,
+                              "rk3588-trngv1", 0x1000);
+        memory_region_add_subregion_overlap(get_system_memory(), 0xfe378000ULL,
+                                            trng, 1);
     }
 
     /* OTPC @ fe3a0000 */
