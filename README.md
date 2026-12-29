@@ -138,6 +138,72 @@ stops *inside* proper — see STATUS).
   - Patch file: patches-suggested/0002-spl_atf-bl31-slots-tee-fdt-args.diff
     (scratch-validated; apply via repo uboot component patches if the
     product decides source-SPL must boot board atf blobs).
+* **M3 signed-SPL/FIT end-to-end — CROWNED (2026-12-30)**: fuse-ON model
+  (`burn-fuse --enable-secure-boot --fingerprint-from keys/qidb-fp.bin`) +
+  RSA-4096-signed QIDB (`mkqidb --sign`, SPL built with
+  `SPL_FIT_SIGNATURE/SPL_HASH_SUPPORT/FIT_SIGNATURE=y`) +
+  RSA-2048-signed FIT (`mkimage -f <its> -E -p 0x1000 -k keysfit -K
+  spl/u-boot-spl.dtb`, then `fdtput /signature/key-fit required=conf` and
+  relink `cat spl/u-boot-spl-nodtb.bin spl/u-boot-spl.dtb`) boot the whole
+  chain: bootrom fingerprint gate -> `Verified-boot: 1` -> conf signature
+  `sha256,rsa2048:fit+` (software MPA, `RSA_SOFTWARE_EXP=y`; the PKA hw path
+  needs no model) -> all six images `sha256(...) + OK` -> BL31 -> OP-TEE
+  (`optee api revision: 2.0`) -> U-Boot proper autoboot
+  (evidence/crown-full-chain.log). Flipping one byte inside the u-boot
+  payload span: `sha256 Bad hash ... error!` + reset loop, proper never
+  runs (evidence/crown-tampered-reject.log). Both G/H cases added to
+  scripts/secure-boot-demo.sh.
+  Two root causes found and product-fixed while getting there:
+  1. SPL image tail (its embedded dtb) overlaps the FIT components' link
+     load addresses (atf-1 at 0x40000). v2017 SPL keeps live
+     device-model name/property pointers INTO that dtb string block, and
+     `fit_image_verify_required_sigs` dereferences `gd->fdt_blob` AFTER
+     component loads — keys vanished ("No RSA key found") and mmc devices
+     "not found" mid-verify. Vendor on-chip SPL (<256KB) dodges this by
+     layout luck only. Fix: relocate the SPL's own fdt to the free window
+     0x00080000 immediately after `fdtdec_setup()` and before any DM bind
+     (patches-suggested/0003-spl-early-fdt-relocation.diff).
+  2. (Earlier crash, 2026-12-28) no longer reproduces on clean
+     `SPL_MAX_SIZE=0x100000` builds — it was mid-mutation tree state, not
+     the .S/C handoff contract previously suspected.
+  Analysis trap recorded: `mkimage -K`'s dtb header uses the old pre-1.4
+  libfdt field order (version/last_comp/boot_cpuid BEFORE size_dt_*) —
+  that matches THIS tree's own scripts/dtc/libfdt; it is not corruption
+  and must not be "fixed" to modern order (doing so bricks SPL early init).
+* **Vendor board-BL31 leg, deep progress (2026-12-29)**:* **Vendor board-BL31 leg, deep progress (2026-12-29)**:
+  - SPL-side cold-boot stash patch now lands BOTH downstream slots
+    (repo tf-a 2.13-rk .bss slot 0x000c84e8 and blob-atf bss hole
+      load_base+0x3ee80); params pointer comes from SPL's own symbols
+      so it is immune to SPL layout drift (the qemu-machine bootrom-time
+      guess became redundant and stays only for binary-SPL rehearsals).
+    Live-verified on the board BL31: rockchip_cpu_reset_early restore
+    path now delivers valid v1 bl31_params (version byte 1, ep pointers)
+    into bl31_params_parse_helper -> ep32 {pc=0x8400000, spsr=0x3c5}.
+  - TEE flavor detection + FDT args: board OP-TEE 3.13 generation binds
+    drivers via FDT (rng@fe378000 node in the FIT fdt.bin); SPL now
+    hands fdt/size as BL32 entry args arg0/arg1 when (and only when)
+    the loaded tee image carries the fdt-driver marker (older in-tree
+    tees take zeroed args and die on an FDT pointer -- verified both).
+  - New device models driven by this: stateful CRU window (0xfd7c0000,
+    gate-status mirror at enable+0x400 -- vendor TEE clk enable waits
+    on it) and TRNG_V1 at 0xfe378000 (VERSION=0x46BC, ISTAT.RAND_RDY,
+    CTRL kick reseeds 8 RAND words from host entropy; contract mirrored
+    from drivers/rng/rockchip_rng.c TRNG_V1 half).
+  - Honest stall: board BL31's opteed_std SP-framework keeps el3_exit's
+    el1_entry from an sp image descriptor its SPL-time loader is
+    expected to pre-populate (measured elr source = 0x71520 inside
+    bl31 .bss, not derivable from atf-1 alone; vendor bl31 never
+    compares the OPTE magic anywhere in the blob, so tee-header
+    synthesis is NOT the contract). Reaching that layer byte-identical
+    needs the vendor MiniLoader SPL itself. Source-mode remains the
+    carried configuration; product conclusion: board prebuilt BL31
+    pairs only with the vendor loader chain, source SPL+tf-a with
+    source-mode -- the rehearsal now proves both halves independently.
+  - Regression: M1 artifacts chain and patched-SPL source chain both
+    boot to U-Boot proper main_loop (2026-12-29 runs).
+  - Patch file: patches-suggested/0002-spl_atf-bl31-slots-tee-fdt-args.diff
+    (scratch-validated; apply via repo uboot component patches if the
+    product decides source-SPL must boot board atf blobs).
 * **M3 signed-FIT attempt (2026-12-28, open item — honest status)**:
   enabling CONFIG_SPL_FIT_SIGNATURE in a scratch uboot build exposed a
   deep source/vendor divergence: the vendor SPL boot handoff (_main

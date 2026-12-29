@@ -1,0 +1,44 @@
+--- a/common/spl/spl.c
++++ b/common/spl/spl.c
+@@ -247,6 +247,31 @@
+  *	   Assuming 256MB is enough for SPL(MMU still maps 4GB size).
+  */
+ #ifndef CONFIG_SPL_SYS_DCACHE_OFF
++#if defined(CONFIG_SPL_BUILD) && defined(CONFIG_SPL_FIT_SIGNATURE)
++/*
++ * SPL runs from DRAM 0x0 and its embedded device tree sits at the image
++ * tail.  Prelinked FIT components land on their link addresses
++ * (atf-1 at 0x40000 on rk3588); any SPL build whose image tail crosses
++ * 0x40000 gets its own dtb trashed by those loads.  Driver-model bind
++ * keeps live name/property pointers INTO the dtb string block, so the
++ * copy must be made before the first fdtdec consumer touches it --
++ * here, immediately after fdtdec_setup() and before dm_init_and_scan().
++ * The 0x00080000 window is free in every supported load layout (source
++ * atf slices end 0x6133e, board atf blob spans 0x40000-0x70DBC with
++ * atf-3 at 0xf0000, u-boot-proper at 0x200000, tee at 0x8400000).
++ */
++static void spl_relocate_spl_fdt(void)
++{
++	void *dst = (void *)0x00080000UL;
++
++	if ((ulong)gd->fdt_blob >= (ulong)dst &&
++	    (ulong)gd->fdt_blob < 0x00084000UL)
++		return; /* already relocated (idempotent) */
++	memcpy(dst, gd->fdt_blob, fdt_totalsize(gd->fdt_blob));
++	gd->fdt_blob = dst;
++}
++#endif
++
+ static int spl_dcache_enable(void)
+ {
+ 	bool free_bd = false;
+@@ -319,6 +344,9 @@
+ 			debug("fdtdec_setup() returned error %d\n", ret);
+ 			return ret;
+ 		}
++#ifdef CONFIG_SPL_FIT_SIGNATURE
++		spl_relocate_spl_fdt();
++#endif
+ 	}
+ 	if (CONFIG_IS_ENABLED(DM)) {
+ 		bootstage_start(BOOTSTATE_ID_ACCUM_DM_SPL, "dm_spl");
