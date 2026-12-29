@@ -104,6 +104,20 @@ stops *inside* proper — see STATUS).
 
 * **M1 DONE**: SPL boots from cold reset (OTP FSM read, fuse gate, A/B misc, GPT,
   FIT load + sw-sha all OK, jump via ATF).
+* **PMU power-status acks (2026-12-30, C-item quick win)**: tf-a
+  `rockchip_nonboot_cpus_off()` (2.13 source AND the board 2.3 blob — the
+  register contract is identical) polls SYSGRF 0xfd58c38c (big-CPU WFE
+  status, expects 0xf0 mask) then PMU_BASE+0x8080 (cluster status, expects
+  0xfe = all nonboot cpus down) after driving the SRAM@0xff000004/8
+  mailbox + sev(). Behind the sink both reads were 0 -> every chain printed
+  `nonboot cpus status(0) error!`. The machine now stubs both status words
+  as auto-asserted (the nonboot cores are genuinely powered-off via
+  start-powered-off, which is exactly the end state the handshake drives
+  to). ERROR line is gone on both chains (evidence/src-chain-no-pmu-error
+  .log); BL31 continues identically otherwise.
+  TODO(PSCI/SMP): real domain-on register -> `cpu_set_powered_on` hook is
+  the designed extension point (comment in hw/arm/rk3588_reh.c stub), to
+  be built when Linux bring-up (E) needs secondary harts.
 * **Interactive shell + boot.scr-from-ext4 demo (2026-12-30)**:
   `scripts/mkbootfs-demo.sh` builds a legacy-script image (boot.scr) plus
   payload into a 16MB ext4 and drops it into the boot_a GPT partition

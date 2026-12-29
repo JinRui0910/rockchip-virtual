@@ -869,6 +869,50 @@ typedef struct {
  * "download key pressed" -> recovery boot mode.  Data registers read
  * 0xFFF, everything else 0; writes are dropped.
  */
+/*
+ * PMU + SYSGRF power-status stubs (C-item, 2026-12-30).
+ *
+ * Both the repo tf-a 2.13 (plat/rockchip/rk3588/drivers/pmu/pmu.c
+ * rockchip_nonboot_cpus_off) and the board BL31 blob run a nonboot-CPU
+ * power-down handshake at BL31 entry:
+ *   poll (SYSGRF 0xfd58c000 + 0x38c) & SYS_GRF_BIG_CPUS_WFE(0xf0) == 0xf0
+ *   ... SRAM mailbox writes @0xff000004/8 (already RAM-mapped here) ...
+ *   poll (PMU_BASE 0xfd8d0000 + PMU2_CLUSTER_ST 0x8080)
+ *        & CLUSTER_STS_NONBOOT_CPUS_DWN(0xfe) == 0xfe
+ * With both windows behind the catch-all sink the polls time out and BL31
+ * prints "nonboot cpus status(0) error!" on every chain.  On this machine
+ * nonboot cores are genuinely powered-off (start-powered-off), which is
+ * exactly the end state the sequence is driving toward, so auto-assert
+ * the two status words.  Writes are dropped; when PSCI CPU_on is modeled,
+ * hook domain-power-on register writes here to cpu_set_powered_on().
+ * TODO(PSCI): PMU aperture also spans PMU1 0xfd8d4000/PMU2 0xfd8d8000
+ * domain-control offsets once an SMP guest needs real bring-up.
+ */
+static uint64_t reh_pgrf_stub_read(void *op, hwaddr off, unsigned sz)
+{
+    /* opaque encodes window: 0 = sysgrf, 1 = pmu */
+    intptr_t which = (intptr_t)op;
+
+    if (which == 0 && off == 0x38c) {
+        return 0xff; /* all cpus WFE state asserted */
+    }
+    if (which == 1 && off == 0x8080) {
+        return 0xFE; /* nonboot cpus reported down */
+    }
+    return 0;
+}
+
+static void reh_pgrf_stub_write(void *op, hwaddr off, uint64_t v, unsigned sz)
+{
+}
+
+static const MemoryRegionOps reh_pgrf_stub_ops = {
+    .read = reh_pgrf_stub_read,
+    .write = reh_pgrf_stub_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .impl = { .min_access_size = 4, .max_access_size = 4 },
+};
+
 static uint64_t saradc_read(void *op, hwaddr off, unsigned sz)
 {
     if (off >= 0x120 && off <= 0x15c) {
@@ -1045,6 +1089,21 @@ static void rk3588_reh_init(MachineState *ms)
                               "rk3588-saradc", 0x1000);
         memory_region_add_subregion_overlap(get_system_memory(),
                                             0xfec10000ULL, saradc, 1);
+    }
+    /* PMU aperture + SYSGRF power-status stubs (see ops note) */
+    {
+        MemoryRegion *sysgrf = g_new(MemoryRegion, 1);
+        MemoryRegion *pmu = g_new(MemoryRegion, 1);
+        memory_region_init_io(sysgrf, OBJECT(m), &reh_pgrf_stub_ops,
+                              (void *)(intptr_t)0, "rk3588-sysgrf-stub",
+                              0x1000);
+        memory_region_add_subregion_overlap(get_system_memory(),
+                                            0xfd58c000ULL, sysgrf, 1);
+        memory_region_init_io(pmu, OBJECT(m), &reh_pgrf_stub_ops,
+                              (void *)(intptr_t)1, "rk3588-pmu-stub",
+                              0x20000);
+        memory_region_add_subregion_overlap(get_system_memory(),
+                                            0xfd8d0000ULL, pmu, 1);
     }
 
     /* OTPC @ fe3a0000 */
