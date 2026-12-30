@@ -349,6 +349,12 @@ Sample sessions are in `evidence/otp-monitor.log` and
     The earlier rbtest run (before host edits/e2fsck) could read the
     directory.  Next: check the vendor 5.10 ext4 checksum/metadata_csum_seed
     handling, or avoid guest reads of host-edited ext4 directories.
+  - **directory read is back**: after recreating /usr/lib/optee_armtz on the
+    host + e2fsck the guest lists the directory and reads the TA files again;
+    tee-supplicant serves the TA over LOAD_TA and ldelf fails with the same
+    "check_range:241 .dynstr/STRTAB 0x0 out of range" -> 0xffff0005.  The
+    ldelf/core copy syscall argument order is consistent; suspect
+    copy_section_headers / the ta-bin offset base (handle->offs vs e_shoff).
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private

@@ -253,3 +253,19 @@ Follow-up (2026-12-30, eleventh pass) — ext4 dir checksum deep dive:
   the directory and read the TA files.  The guest 5.10 vendor ext4 code path
   and the metadata_csum/i_csum_seed handling is the next thing to check -
   or avoid the guest reading host-edited ext4 directories altogether.
+
+Follow-up (2026-12-30, twelfth pass) — directory read is back; ldelf dynstr issue
+is the remaining blocker:
+- After recreating /usr/lib/optee_armtz on the host and rerunning e2fsck, the
+  GUEST can list the directory and read the TA files again ("ls" shows all
+  four .ta files, "head" shows the HSTO header) and tee-supplicant serves the
+  TA over LOAD_TA.  The earlier "No space for directory leaf checksum" was
+  transient/host-edit related.
+- The TA load now reaches ldelf and fails with
+  "check_range:241 .dynstr/STRTAB 0x0 out of range" -> 0xffff0005
+  (TEE_ERROR_BAD_FORMAT) again.  ldelf's e64_save_symtab takes
+  shdr[dynsym].sh_link (7) and sets dynstr = shdr[7].sh_addr + load_addr; the
+  observed pointer is 0.  The syscall argument order between ldelf/sys.c and
+  the core (ldelf_syscall_copy_from_bin(dst, offs, n, handle)) is consistent,
+  so suspect the copy_section_headers path / the ta-bin offset base
+  (handle->offs vs e_shoff).
