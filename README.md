@@ -363,6 +363,13 @@ Sample sessions are in `evidence/otp-monitor.log` and
     0x5e4, memsz 0x7e98) which isn't populated at addr+load_addr after
     populate_segments().  Remaining blocker: the ldelf segment population /
     address layout for this TA (pad_begin/ASLR, offset base, map_zi+copy).
+  - **RW segment mapped at the right address but zero content**: ldelf
+    populates the RW LOAD segment at va=0x4005f000 (= load_addr 0x4004b000 +
+    vaddr 0x14000), sys_copy_from_ta_bin(va, filesz=0x5e4, handle,
+    offset=0x15000) succeeds, yet read_dyn at the same address sees tag=0 for
+    all 17 PT_DYNAMIC entries.  Next: bin_handle/copy path
+    (ldelf_syscall_copy_from_bin -> binh_copy_to -> ree_fs_ta_read with
+    data_user / copy_to_user) and the ta-bin offset base.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private

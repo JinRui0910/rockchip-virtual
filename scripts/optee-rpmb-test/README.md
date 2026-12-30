@@ -286,3 +286,17 @@ all zeros:
   population / address layout for this TA build (pad_begin/ASLR, offset base,
   or the map_zi + copy path) needs to be checked.  Standard optee build
   restored.
+
+Follow-up (2026-12-30, fourteenth pass) — the RW segment is mapped where
+expected but its content is zeros:
+- Instrumented ldelf populate_segments/read_dyn: for the TA's RW LOAD segment
+  (vaddr=0x14000, offset=0x15000, filesz=0x5e4, memsz=0x7e98) the ldelf maps
+  va=0x4005f000 with load_addr=0x4004b000 (va = load_addr+vaddr as expected)
+  and sys_copy_from_ta_bin(va, filesz, handle, offset) returns success, but
+  read_dyn at addr+load_addr = 0x4005f000 sees tag=0 for all 17 PT_DYNAMIC
+  entries - i.e. the segment content was not written to the mapped address
+  (or the store returned zeros for offset 0x15000).
+- Next: check the bin_handle/copy path for this TA (ldelf_syscall_copy_from_bin
+  -> binh_copy_to -> ree_fs_ta_read with data_user; copy_to_user into the
+  ldelf address space) and whether the ta-bin offset base (ELF start in .ta)
+  matches the ldelf's ELF-relative offsets.
