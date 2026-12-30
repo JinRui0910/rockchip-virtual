@@ -312,3 +312,23 @@ Follow-up (2026-12-30, fifteenth pass) — ta-bin read path values:
   The DYNAMIC content still reads as zeros in ldelf's read_dyn, so the
   copy_to_user into the ldelf user context (or the ldelf's read address) is the
   remaining suspect.
+
+Follow-up (2026-12-30, sixteenth pass) — END-TO-END SECURE STORAGE OVER RPMB:
+- The ldelf TA load works once the TA file has been read from the guest
+  first: the RW segment (PT_DYNAMIC) content is present (aftercopy readback
+  [0]=0x00000004 DT_HASH ...), and the AVB TA loads and opens.
+- rbtest (libteec client, AVB TA 023f8f1a-...):
+    RBTEST: open session 0 (err 0x4)
+    RBTEST: write rollback index=7 -> 0 (err 0x4)
+    RBTEST: read rollback index -> 0 (err 0x4) value=7
+    RBTEST: write persist value -> 0 (err 0x4)
+    RBTEST: read persist value -> 0 (err 0x4) 'hello-from-optee-rpmb'
+  i.e. the AVB TA's rollback index and persistent value are stored by OP-TEE
+  in its RPMB-backed secure storage and read back through the eMMC RPMB model
+  (model write counter advances; "Found working RPMB device" in the OP-TEE
+  trace).
+- The read persist value needed TEEC_MEMREF_TEMP_INOUT for the value param
+  (the AVB TA checks for MEMREF_INOUT); rbtest.c was fixed accordingly.
+- Reproduced twice.  Evidence: ../evidence/optee-rpmb-storage.log.
+- Test init script: scripts/optee-rpmb-test/rbtest.sh (warm-up TA read,
+  tee-supplicant -f /tmp, rbtest).

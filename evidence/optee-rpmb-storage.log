@@ -1,0 +1,14 @@
+# OP-TEE secure storage over the eMMC RPMB model (rehearsal E2E)
+# test rootfs copy + rngoff dtb + RPMB_EMU=0 tee-supplicant, init=/rbtest.sh
+# run: /tmp/r44.log, 2026-12-30
+=== RBTEST: OP-TEE AVB TA rollback index over RPMB ===
+RBTEST: init ctx 0
+D/TC:? 0 legacy_rpmb_init:1163 RPMB INIT: Deriving key
+D/TC:? 0 legacy_rpmb_init:1177 RPMB INIT: Verifying Key
+D/TC:? 0 legacy_rpmb_init:1181 Found working RPMB device
+RBTEST: open session 0 (err 0x4)
+RBTEST: write rollback index=7 -> 0 (err 0x4)
+RBTEST: read rollback index -> 0 (err 0x4) value=7
+RBTEST: write persist value -> 0 (err 0x4)
+RBTEST: read persist value -> 0 (err 0x4) 'hello-from-optee-rpmb'
+=== RBTEST: done ===

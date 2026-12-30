@@ -376,6 +376,16 @@ Sample sessions are in `evidence/otp-monitor.log` and
     image starts at 0x248 in the .ta and the RW PT_DYNAMIC is at image+0x15248.
     The dynamic still reads zeros in ldelf, so the copy_to_user into the ldelf
     user context (or the ldelf's read address) is the remaining suspect.
+  - **E2E secure storage over RPMB works**: after a guest-side read of the TA
+    file (warm-up; the supplicant then serves the TA with the RW segment
+    populated) the AVB TA loads and opens; rbtest:
+    write rollback index=7 -> 0, read -> 7; write persist value -> 0, read ->
+    'hello-from-optee-rpmb'.  OP-TEE stores both in its RPMB-backed secure
+    storage through our eMMC RPMB model (write counter advances, "Found
+    working RPMB device").  rbtest.c needed TEEC_MEMREF_TEMP_INOUT for the
+    read persist value param (the AVB TA checks for INOUT).  Evidence:
+    evidence/optee-rpmb-storage.log; test script: scripts/optee-rpmb-test/
+    rbtest.sh (warm-up read + tee-supplicant -f /tmp + rbtest).
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
