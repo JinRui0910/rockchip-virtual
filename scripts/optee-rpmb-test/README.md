@@ -189,3 +189,26 @@ ELF load fails:
   = 7) and the section headers sit beyond the PT_LOAD segments.  Next: compare
   the ldelf's e64_save_symtab expectations with the built TA ELF (optee_os
   4.10 ldelf vs the ta/avb build) - or try the other TAs (pkcs11 etc.).
+
+Follow-up (2026-12-30, ninth pass) — ldelf vs TA ELF, and a new "No space"
+observation:
+- Confirmed the real RPMB path values in the OP-TEE trace: CID aa5859...
+  (card model CID), RPMB size 16*128 KB, key derived from the OTP HUK.
+- TA load fails in OP-TEE's ldelf with
+  "check_range:241 .dynstr/STRTAB 0x0 out of range" -> 0xffff0005
+  (TEE_ERROR_BAD_FORMAT).  The built TA ELF (ta/avb/*.stripped.elf, the ELF
+  inside the .ta) has .dynstr at 0x13a20 with .dynsym sh_link=7 and the
+  section headers at the end of the file (e_shoff 0x156b8, 17 sections,
+  image size 0x15af8); ldelf copies the section headers via
+  sys_copy_from_ta_bin(handle, e_shoff) and then computes
+  dynstr = shdr[str_idx].sh_addr + load_addr - the observed value was 0.
+  Might be a TA/ldelf version mismatch (optee_os 4.10 ldelf vs the TA
+  build/toolchain) or the ta-bin offset base.
+- rbtest2 (open session on all four TAs: avb 023f8f1a, 80a4c275, f04a0fe7,
+  fd02c9da): all return 0xFFFF0008 (ITEM_NOT_FOUND); tee-supplicant logs
+  "failed to open the ta /lib/optee_armtz/<uuid>.ta TA-file" and the kernel
+  prints an ext4 "No space for ..." message with comm=tee-supplicant.  Note
+  the rootfs is mounted RO in the test image; the OP-TEE REE FS / TA version
+  DB writes and the supplicant's FS go through it.  (An earlier run with
+  rbtest did read the avb TA and reached ldelf, so the TA file itself is
+  readable - the difference needs a closer look.)

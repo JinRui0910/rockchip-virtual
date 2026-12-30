@@ -315,6 +315,20 @@ Sample sessions are in `evidence/otp-monitor.log` and
     TEE_ERROR_BAD_FORMAT).  The TA's .dynstr is at 0x13a20 (dynsym sh_link 7)
     and the section headers sit beyond the PT_LOAD segments.  Next: compare
     ldelf's e64_save_symtab with the built ta/avb ELF, or try the other TAs.
+  - **ldelf/TA-ELF analysis + rbtest2 diagnostic**: with the real RPMB path
+    the OP-TEE trace shows the correct CID aa5859..., RPMB size 16*128 KB and
+    the key derived from the OTP HUK.  The TA load fails in ldelf
+    ("check_range:241 .dynstr/STRTAB 0x0 out of range" -> 0xffff0005
+    BAD_FORMAT); the built avb TA's .dynstr is at 0x13a20 (dynsym sh_link 7),
+    the section headers are at the end of the file (e_shoff 0x156b8, 17
+    sections, image 0x15af8) and ldelf computes dynstr = shdr[idx].sh_addr +
+    load_addr, which came out 0.  Opening all four TAs (rbtest2) returns
+    0xFFFF0008 (ITEM_NOT_FOUND): tee-supplicant "failed to open the ta
+    /lib/optee_armtz/<uuid>.ta TA-file" plus a kernel ext4 "No space" message
+    with comm=tee-supplicant (the test rootfs is mounted ro; the OP-TEE REE
+    FS / TA version DB and supplicant FS writes go through it).  An earlier
+    rbtest run did read the avb TA and reached ldelf, so the file itself is
+    readable - the difference needs a closer look.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
