@@ -256,6 +256,14 @@ Sample sessions are in `evidence/otp-monitor.log` and
     legacy RPMB RPC (cmd 1) and no LOAD_TA request appear in the supplicant
     log.  The EL3 fix was verified with the E-chain regression (linuxdemo
     13/13) after rebuilding imgs/emmc-linux.img.
+  - **supplicant RPC trace**: at the TA open OP-TEE sends 0x16 (RPMB probe
+    reset) -> NOT_SUPPORTED -> SHM_ALLOC (0x6) -> legacy RPMB RPC (0x1,
+    ret=0) -> SHM_FREE (0x7); the legacy fallback works and the supplicant's
+    legacy GET_DEV_INFO succeeds.  No LOAD_TA (0x0) request is sent.  Every
+    TEEC_OpenSession (all four TAs) then returns 0xFFFF000D (TEE_ERROR_BUSY,
+    TEE origin): OP-TEE's tee_ta_open_session "deadlock avoided" path because
+    the TA context is already busy.  Next: why the TA ctx is busy / why the
+    TA load never asks the supplicant for the TA binary.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private

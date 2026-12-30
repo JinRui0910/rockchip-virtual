@@ -1,0 +1,18 @@
+--- a/tee-supplicant/src/tee_supplicant.c	2026-12-30 19:30:25.971524093 +0800
++++ b/tee-supplicant/src/tee_supplicant.c	2026-12-30 19:30:25.982524063 +0800
+@@ -642,6 +642,7 @@
+ 	if (num_meta && !num_waiters_dec(arg) && !spawn_thread(arg))
+ 		return false;
+ 
++	DMSG("RPC func=0x%x num_params=%u num_meta=%zu", func, num_params, num_meta);
+ 	switch (func) {
+ 	case OPTEE_MSG_RPC_CMD_LOAD_TA:
+ 		ret = load_ta(num_params, params);
+@@ -677,6 +678,7 @@
+ 		break;
+ 	}
+ 
++	DMSG("RPC func=0x%x done ret=0x%x", func, ret);
+ 	request.send.ret = ret;
+ 	return write_response(arg->fd, &request);
+ }

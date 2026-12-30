@@ -96,3 +96,21 @@ Follow-up (2026-12-30, fourth pass) — EL3 fault root-caused & fixed:
   open fails BUSY.  To investigate: OP-TEE's probe->legacy fallback, the
   user-TA load RPC (LOAD_TA) and the supplicant's legacy rpmb path (CID from
   /sys/class/mmc_host/mmc0/mmc0:0001/cid, /dev/mmcblk0rpmb ioctls).
+
+Follow-up (2026-12-30, fifth pass) — supplicant RPC trace at the TA open:
+- tee-supplicant was rebuilt with an RPC trace (supplicant-rpc-trace.patch,
+  log level 4).  At TEEC_OpenSession on any TA the sequence is:
+    RPC func=0x16 (OPTEE_RPC_CMD_RPMB_PROBE_RESET) -> "Cmd [0x16] not supported",
+        ret=0xffff000a (NOT_SUPPORTED)
+    RPC func=0x6 (SHM_ALLOC) ret=0
+    RPC func=0x1 (OPTEE_MSG_RPC_CMD_RPMB, legacy) ret=0
+    RPC func=0x7 (SHM_FREE) ret=0
+  i.e. OP-TEE does fall back to the legacy RPMB RPC and the supplicant's
+  legacy GET_DEV_INFO succeeds.  No LOAD_TA (0x0) request is ever sent.
+  The open then returns 0xFFFF000D (TEE_ERROR_BUSY, origin TEE) for all four
+  TAs (avb/pkcs11/remoteproc/trusted_keys) - OP-TEE's tee_ta_open_session()
+  "deadlock avoided" path: tee_ta_try_set_busy(ctx) failed, the TA context is
+  already busy.  Later opens only repeat the 0x16 probe (no SHM/legacy RPC).
+  To investigate next: why the TA ctx is busy / why the TA load does not ask
+  the supplicant (LOAD_TA RPC) - check OP-TEE's user_ta init/load path and the
+  storage init that runs inside the open session.
