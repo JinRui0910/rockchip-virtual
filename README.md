@@ -138,6 +138,43 @@ Sample sessions are in `evidence/otp-monitor.log` and
 
 ## STATUS (M-ladder)
 
+* **OP-TEE RPMB enabled (2026-12-30)**: the product OP-TEE build now carries
+  `CFG_RPMB_FS=y` — `conf/bsp/rk3588.conf` has
+  `OPTEE_EXTRA_MAKE ?= "CFG_WITH_LPAH=n CFG_RPMB_FS=y"` (other RPMB knobs stay
+  at defaults: HUK-derived key — `CFG_INSECURE=y` + `CFG_CORE_HUK_SUBKEY_COMPAT=y`
+  make it `HMAC-SHA256(0x00*16, CID[9]=CID[15]=0)`, `CFG_RPMB_WRITE_KEY=n`, and
+  `CFG_REE_FS_INTEGRITY_RPMB` now defaults to y).  Build:
+  `python3 -m builder -D ATF_MODE=source uboot` rebuilt `optee`
+  (tee-raw.bin 511632 -> 528152 bytes), the source FIT
+  (`tmp/work/uboot/deploy/uboot-ab.img`, copied to the rehearsal's
+  `abpack/uboot-ab-src.img`) and `scripts/mklinuxdemo.sh` rebuilt
+  `imgs/emmc-linux.img`.
+  - 5.10's **optee driver** initialises against the new BL32:
+    `optee: revision 4.10 (c8e4e1488f1297d9)` / `optee: initialized driver`.
+    E-chain regression stays **13/13 PASS** (evidence/linux-boot.log).
+  - the image already carries the **AVB TA** (`ta/avb`, UUID
+    023f8f1a-292a-432b-8fc4-de8471358067) which uses
+    `TEE_STORAGE_PRIVATE_RPMB`; with RPMB FS enabled u-boot's AVB/vbootkey TEE
+    call makes OP-TEE attempt the RPMB probe RPC → u-boot's TEE client prints
+    `TEEC: ...unsupported RPC CMD: cmd=0x16` (u-boot has no RPMB supplicant;
+    Linux would need optee_client's `tee-supplicant` plus the TA files in
+    `/lib/optee_armtz` — neither is in this rootfs).  Boot is unaffected.
+  - **RPMB key provisioning**: `scripts/optee-rpmb-key.py` computes the
+    OP-TEE-derived key from the rehearsal card's CID (sd-card-mmc CID
+    `aa585951454d552101deadbeef00620d`, bytes 9/15 zeroed, HUK = 16 zero
+    bytes) and writes it into the model's RPMB state file `imgs/rpmb.bin`
+    (the "factory" key-programming step; real eMMC keys are write-once).
+    Derived key `c16bcb29…6d6aff0f`; verified the card accepts an authenticated
+    `mmc rpmb` write/read with it in u-boot (counter 0→1, data read back).
+  - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
+    bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
+    bootrkp; run distro_bootcmd) — the earlier rehearsal-private
+    `bootcmd=mmc dev 0; ext4load …; source …` is gone.  Instead
+    `scripts/mkemmc.py` now sets the GPT legacy-BIOS-bootable attribute (bit 2)
+    on `boot_a`, so distro_bootcmd's `part list mmc 0 -bootable` finds boot_a
+    and runs its `/boot.scr` ("Found U-Boot script /boot.scr").  The E chain
+    now boots with the stock u-boot build.  (imgs/emmc-demo.img still holds
+    the earlier rehearsal u-boot, so shelldemo/pscidemo are unchanged.)
 * **eMMC RPMB partition (2026-12-30)**: `sd-card-mmc` now exposes a real JEDEC
   RPMB partition:
   - EXT_CSD[160]=0x01 (PARTITIONING_SUPPORT so PARTITION_ACCESS switching is

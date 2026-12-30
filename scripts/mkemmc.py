@@ -29,8 +29,13 @@ DATA_TYPE_GUID = bytes.fromhex("a2a0d0ebe5b9334487c068b6b72699c7")
 
 def entry_bytes(first, last, name):
     u = uuid.uuid5(uuid.NAMESPACE_DNS, "reh:" + name)
+    # GPT attributes: bit2 = legacy BIOS bootable.  Mark boot_a so the stock
+    # U-Boot bootcmd chain (boot_android; boot_fit; bootrkp; run
+    # distro_bootcmd) scans it: distro_bootcmd does `part list mmc 0
+    # -bootable` and looks for boot.scr on the listed partitions.
+    attrs = 0x4 if name == "boot_a" else 0
     e = DATA_TYPE_GUID + u.bytes_le \
-        + struct.pack("<QQQ", first, last, 0) \
+        + struct.pack("<QQQ", first, last, attrs) \
         + name.encode("utf-16-le")
     return e.ljust(128, b"\0")[:128]
 
