@@ -143,6 +143,8 @@ struct SDState {
     uint32_t rpmb_counter;
     uint16_t rpmb_last_type;   /* response type of the last request */
     uint16_t rpmb_last_result; /* RPMB result code of the last request */
+    uint16_t rpmb_last_addr;   /* address of the last request (echoed by STATUS) */
+    uint16_t rpmb_last_cnt;    /* block count of the last request */
     uint8_t *rpmb_req;         /* request frames collected (512 * n) */
     uint32_t rpmb_req_frames;  /* frames collected so far */
     uint32_t rpmb_req_need;    /* frames needed for the current request */
@@ -423,6 +425,8 @@ static void rpmb_build_read_resp(SDState *sd, uint16_t addr, uint16_t cnt,
         }
         sd->rpmb_last_type = RPMB_RESP_READ;
         sd->rpmb_last_result = RPMB_RES_ADDRESS;
+        sd->rpmb_last_addr = addr;
+        sd->rpmb_last_cnt = cnt;
         return;
     }
     frames = rpmb_alloc_resp(sd, cnt);
@@ -439,6 +443,8 @@ static void rpmb_build_read_resp(SDState *sd, uint16_t addr, uint16_t cnt,
            mac, RPMB_MAC_SIZE);
     sd->rpmb_last_type = RPMB_RESP_READ;
     sd->rpmb_last_result = RPMB_RES_OK;
+    sd->rpmb_last_addr = addr;
+    sd->rpmb_last_cnt = cnt;
 }
 
 static void rpmb_handle_request(SDState *sd, const uint8_t *req, uint32_t n)
@@ -502,6 +508,8 @@ static void rpmb_handle_request(SDState *sd, const uint8_t *req, uint32_t n)
         }
         sd->rpmb_last_type = RPMB_RESP_WRITE;
         sd->rpmb_last_result = result;
+        sd->rpmb_last_addr = addr;
+        sd->rpmb_last_cnt = (uint16_t)n;
         break;
 
     case RPMB_REQ_READ:
@@ -511,6 +519,8 @@ static void rpmb_handle_request(SDState *sd, const uint8_t *req, uint32_t n)
                            sd->rpmb_counter, addr, cnt, nonce);
             sd->rpmb_last_type = RPMB_RESP_READ;
             sd->rpmb_last_result = RPMB_RES_KEY_NOT_PROG;
+            sd->rpmb_last_addr = addr;
+            sd->rpmb_last_cnt = cnt;
         } else if (cnt == 0) {
             /* u-boot mmc rpmb read leaves block_count 0 and reads N
              * frames via CMD23/CMD18; defer until the read count is
@@ -528,7 +538,8 @@ static void rpmb_handle_request(SDState *sd, const uint8_t *req, uint32_t n)
     case RPMB_REQ_STATUS: {
         uint8_t *f = rpmb_alloc_resp(sd, 1);
         rpmb_frame_set(f, sd->rpmb_last_type, sd->rpmb_last_result,
-                       sd->rpmb_counter, 0, 0, NULL);
+                       sd->rpmb_counter, sd->rpmb_last_addr, sd->rpmb_last_cnt,
+                       NULL);
         if (sd->rpmb_key_set && sd->rpmb_last_type) {
             rpmb_hmac_frames(sd->rpmb_key, f, 1, f + RPMB_MAC_OFF);
         }

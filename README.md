@@ -303,6 +303,18 @@ Sample sessions are in `evidence/otp-monitor.log` and
     the verbose OP-TEE trace again (the verbose+early-console rebuild hung at
     BL31/BL32 once this round - re-check the CFG_EARLY_CONSOLE_* values).
     `scripts/optee-rpmb-key.py` default CID is the card model's again.
+  - **model STATUS echo fix -> OP-TEE RPMB FS works**: the OP-TEE trace said
+    "Unexpected block index" in its write-response verification (the model's
+    STATUS response always echoed address 0).  `qemu-local/hw/sd/sd.c` now
+    remembers the last request's address/count and echoes them.  Result:
+    "Found working RPMB device"; the RPMB FS is created and written over the
+    model (counter 0->9, blocks 0/1/3).
+  - **next: TA ELF load in ldelf**: tee-supplicant serves LOAD_TA and the TA
+    file in /lib/optee_armtz is readable, but OP-TEE's ldelf rejects the ELF
+    ("check_range:241 .dynstr/STRTAB 0x0 out of range" -> 0xffff0005
+    TEE_ERROR_BAD_FORMAT).  The TA's .dynstr is at 0x13a20 (dynsym sh_link 7)
+    and the section headers sit beyond the PT_LOAD segments.  Next: compare
+    ldelf's e64_save_symtab with the built ta/avb ELF, or try the other TAs.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private

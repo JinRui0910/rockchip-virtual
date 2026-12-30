@@ -171,3 +171,21 @@ RPMB path now reached:
   note the verbose+early-console rebuild hung at the BL31/BL32 stage once
   this round (same flags worked earlier; re-check the CFG_EARLY_CONSOLE_*
   values).
+
+Follow-up (2026-12-30, eighth pass) — model STATUS echo fix; RPMB FS works, TA
+ELF load fails:
+- The OP-TEE trace said "Unexpected block index" in its write-response
+  verification: the model's RPMB STATUS response always echoed address 0.
+  Fixed: the model now remembers the last request's address/block count
+  (rpmb_last_addr/rpmb_last_cnt) and echoes them in the STATUS response.
+- Result: OP-TEE logs "Found working RPMB device"; the RPMB FS is created and
+  written over the model (write counter 0 -> 9, blocks 0/1/3) - OP-TEE secure
+  storage over the eMMC RPMB model initialises and writes.
+- Next blocker: the TA binary load.  The REE store asks tee-supplicant
+  (LOAD_TA) and the TA file in /lib/optee_armtz is readable, but OP-TEE's ldelf
+  rejects the ELF: "check_range:241 .dynstr/STRTAB 0x0 out of range" ->
+  ldelf failed with res 0xffff0005 (TEE_ERROR_BAD_FORMAT) -> OpenSession
+  0xffff0005.  Note the TA's .dynstr section is at 0x13a20 (sh_link of .dynsym
+  = 7) and the section headers sit beyond the PT_LOAD segments.  Next: compare
+  the ldelf's e64_save_symtab expectations with the built TA ELF (optee_os
+  4.10 ldelf vs the ta/avb build) - or try the other TAs (pkcs11 etc.).
