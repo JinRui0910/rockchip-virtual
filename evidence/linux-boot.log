@@ -4,7 +4,7 @@ xfer data failed ret -110 dir 0
 xfer data failed ret -110 dir 0
 Trying to boot from MMC2
 MMC error: The cmd index is 0, ret is -110
-mmc_init: -110, time 47
+mmc_init: -110, time 46
 spl: mmc init failed with error: -110
 Trying to boot from MMC1
 MMC error: The cmd index is 41, ret is -110
@@ -12,19 +12,19 @@ SPL: A/B-slot: _a, successful: 0, tries-remain: 7
 Trying fit image at 0x4000 sector
 ## Verified-boot: 0
 ## Checking atf-1 0x00040000 ... sha256(c7ed186a26...) + OK
-## Checking uboot 0x00200000 ... sha256(81416d6a1c...) + OK
+## Checking uboot 0x00200000 ... sha256(0a0ba14886...) + OK
 ## Checking fdt 0x0034d3e8 ... sha256(a434b1c4fe...) + OK
 ## Checking atf-2 0x0005f000 ... sha256(303e4d1ddd...) + OK
 ## Checking atf-3 0xff100000 ... sha256(d2bc37840b...) + OK
-## Checking optee 0x08400000 ... sha256(c9ed251dd2...) + OK
+## Checking optee 0x08400000 ... sha256(d072cc7f32...) + OK
 Jumping to U-Boot(0x00200000) via ARM Trusted Firmware(0x00040000)
-Total: 998.705/1001.970 ms
+Total: 992.679/994.703 ms
 
 NOTICE:  BL31: v2.13.0(release):76456b9-dirty
 NOTICE:  BL31: Built : 14:51:03, Dec 25 2026
 
 
-U-Boot 2017.09-kdev (Dec 30 2026 - 20:28:49 +0800)
+U-Boot 2017.09-kdev (Dec 30 2026 - 20:57:42 +0800)
 
 Model: Rockchip RK3588 Evaluation Board
 MPIDR: 0x80000000
@@ -94,8 +94,8 @@ Found U-Boot script /boot.scr
 == RK3588-QEMU LINUX-DEMO: booti from ext4 boot_a ==
 switch to partitions #0, OK
 mmc0(part 0) is current device
-40468992 bytes read in 32708 ms (1.2 MiB/s)
-272120 bytes read in 117 ms (2.2 MiB/s)
+40468992 bytes read in 32307 ms (1.2 MiB/s)
+272120 bytes read in 115 ms (2.3 MiB/s)
 Fdt Ramdisk skip relocation
 ## Flattened Device Tree blob at 0x48000000
    Booting using the fdt blob at 0x48000000
@@ -111,904 +111,904 @@ Adding bank: 0x000a0000 - 0x00100000 (size: 0x00060000)
 Adding bank: 0x00200000 - 0x08400000 (size: 0x08200000)
 Adding bank: 0x09400000 - 0xa8000000 (size: 0x9ec00000)
 ab_update_root_partition: Failed to get partition 'system'.
-Total: 33982.59/35076.892 ms
+Total: 33576.241/34663.285 ms
 
 Starting kernel ...
 
-[   35.103686] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
-[   35.107346] Linux version 5.10.226-kdev (rsl@rockdev-ubuntu24) (aarch64-none-linux-gnu-gcc (GNU Toolchain for the A-profile Architecture 10.3-2021.07 (arm-10.29)) 10.3.1 20210621, GNU ld (GNU Toolchain for the A-profile Architecture 10.3-2021.07 (arm-10.29)) 2.36.1.20210621) #8 SMP Wed Dec 30 14:59:44 CST 2026
-[   35.126030] random: crng init done
-[   35.151627] Machine model: DCZTL DC A588
-[   35.296435] earlycon: uart8250 at MMIO32 0x00000000feb50000 (options '')
-[   35.301013] printk: bootconsole [uart8250] enabled
-[   35.301746] printk: debug: skip boot console de-registration.
-[   35.309610] efi: UEFI not found.
-[   35.326783] OF: fdt: Reserved memory: failed to reserve memory for node 'drm-logo@00000000': base 0x0000000000000000, size 0 MiB
-[   35.327635] OF: fdt: Reserved memory: failed to reserve memory for node 'drm-cubic-lut@00000000': base 0x0000000000000000, size 0 MiB
-[   35.330812] Reserved memory: created CMA memory pool at 0x0000000010000000, size 256 MiB
-[   35.331422] OF: reserved mem: initialized node cma, compatible id shared-dma-pool
-[   35.834347] Zone ranges:
-[   35.834783]   DMA      [mem 0x0000000000000000-0x00000000a7ffffff]
-[   35.836110]   DMA32    empty
-[   35.836369]   Normal   empty
-[   35.836585] Movable zone start for each node
-[   35.836923] Early memory node ranges
-[   35.837241]   node   0: [mem 0x0000000000000000-0x000000000003ffff]
-[   35.837946]   node   0: [mem 0x00000000000a0000-0x00000000000fffff]
-[   35.838358]   node   0: [mem 0x0000000000200000-0x00000000083fffff]
-[   35.838812]   node   0: [mem 0x0000000009400000-0x00000000a7ffffff]
-[   35.839491] Initmem setup node 0 [mem 0x0000000000000000-0x00000000a7ffffff]
-[   35.885967] On node 0, zone DMA: 96 pages in unavailable ranges
-[   35.892264] On node 0, zone DMA: 256 pages in unavailable ranges
-[   36.053905] psci: probing for conduit method from DT.
-[   36.055515] psci: PSCIv1.1 detected in firmware.
-[   36.055920] psci: Using standard PSCI v0.2 function IDs
-[   36.056758] psci: Trusted OS migration not required
-[   36.057457] psci: SMC Calling Convention v1.5
-[   36.062780] percpu: Embedded 30 pages/cpu s84056 r8192 d30632 u122880
-[   36.067650] Detected VIPT I-cache on CPU0
-[   36.069648] CPU features: detected: GIC system register CPU interface
-[   36.070227] CPU features: detected: Virtualization Host Extensions
-[   36.071625] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
-[   36.074918] alternatives: patching kernel code
-[   36.084211] Built 1 zonelists, mobility grouping on.  Total pages: 672928
-[   36.085276] Kernel command line: earlycon=uart8250,mmio32,0xfeb50000 console=ttyS0,115200 keep_bootcon cpuidle.off=1 debugfs=off irqchip.gicv3_pseudo_nmi=0 root=/dev/mmcblk0p4 rootwait rw androidboot.fwver=uboot-dev-12/30/2026
-[   36.100889] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
-[   36.107569] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
-[   36.108631] mem auto-init: stack:off, heap alloc:off, heap free:off
-[   36.181038] Memory: 2375764K/2734720K available (20800K kernel code, 3616K rwdata, 7756K rodata, 7232K init, 630K bss, 96812K reserved, 262144K cma-reserved)
-[   36.189920] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
-[   36.192444] ftrace: allocating 63344 entries in 248 pages
-[   37.239879] ftrace: allocated 248 pages with 5 groups
-[   37.299151] rcu: Hierarchical RCU implementation.
-[   37.299584] rcu: 	RCU event tracing is enabled.
-[   37.299908] rcu: 	RCU dyntick-idle grace-period acceleration is enabled.
-[   37.300393] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=2.
-[   37.301138] 	Rude variant of Tasks RCU enabled.
-[   37.301637] rcu: RCU calculated value of scheduler-enlistment delay is 30 jiffies.
-[   37.302199] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
-[   37.324350] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
-[   37.340522] GICv3: GIC: Using split EOI/Deactivate mode
-[   37.341113] GICv3: 960 SPIs implemented
-[   37.341411] GICv3: 0 Extended SPIs implemented
-[   37.344170] GICv3: Distributor has no Range Selector support
-[   37.345030] GICv3: 16 PPIs implemented
-[   37.348744] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
-[   37.356872] ITS@0x00000000fe640000: No ITS detected, giving up
-[   37.358605] ITS@0x00000000fe640000: failed probing (-19)
-[   37.359205] ITS@0x00000000fe660000: No ITS detected, giving up
-[   37.359622] ITS@0x00000000fe660000: failed probing (-19)
-[   37.361005] ITS: No ITS available, not enabling LPIs
-[   37.364429] rcu: 	Offload RCU callbacks from CPUs: (none).
-[   38.434639] arch_timer: cp15 timer(s) running at 24.00MHz (phys).
-[   38.435663] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
-[   38.437313] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
-[   38.458571] Console: colour dummy device 80x25
-[   38.462311] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=80000)
-[   38.463347] pid_max: default: 32768 minimum: 301
-[   38.465967] LSM: Security Framework initializing
-[   38.468757] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
-[   38.469500] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
-[   38.526788] /cpus/cpu-map/cluster0/core2: Can't get CPU for leaf core
-[   38.544666] rcu: Hierarchical SRCU implementation.
-[   38.554221] msi-controller@fe640000: unable to locate ITS domain
-[   38.554771] msi-controller@fe660000: unable to locate ITS domain
-[   38.557030] msi-controller@fe640000: Unable to locate ITS domain
-[   38.557501] msi-controller@fe660000: Unable to locate ITS domain
-[   38.559090] EFI services will not be available.
-[   38.565029] smp: Bringing up secondary CPUs ...
-[   38.580632] Detected VIPT I-cache on CPU1
-[   38.581795] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
-[   38.582249] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
-[   38.590263] smp: Brought up 1 node, 2 CPUs
-[   38.593388] SMP: Total of 2 processors activated.
-[   38.593769] CPU features: detected: Privileged Access Never
-[   38.594134] CPU features: detected: LSE atomic instructions
-[   38.594490] CPU features: detected: User Access Override
-[   38.595240] CPU features: detected: 32-bit EL0 Support
-[   38.595715] CPU features: detected: Common not Private translations
-[   38.596158] CPU features: detected: RAS Extension Support
-[   38.596629] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
-[   38.597213] CPU features: detected: CRC32 instructions
-[   38.597581] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
-[   38.598070] CPU features: detected: RCpc load-acquire (LDAPR)
-[   39.079957] CPU: All CPU(s) started at EL2
-[   39.169158] devtmpfs: initialized
-[   39.336545] Registered cp15_barrier emulation handler
-[   39.337596] Registered setend emulation handler
-[   39.341240] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 6370867519511994 ns
-[   39.343099] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
-[   39.373975] pinctrl core: initialized pinctrl subsystem
-[   39.374465] pinctrl core: failed to create debugfs directory
-[   39.393653] DMI not present or invalid.
-[   39.404623] NET: Registered protocol family 16
-[   39.440481] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
-[   39.442334] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
-[   39.443223] audit: initializing netlink subsys (disabled)
-[   39.448394] audit: type=2000 audit(0.926:1): state=initialized audit_enabled=0 res=1
-[   39.460823] Registered FIQ tty driver
-[   39.465015] thermal_sys: Registered thermal governor 'fair_share'
-[   39.465146] thermal_sys: Registered thermal governor 'step_wise'
-[   39.465895] thermal_sys: Registered thermal governor 'user_space'
-[   39.466314] thermal_sys: Registered thermal governor 'power_allocator'
-[   39.470865] OF: /thermal-zones/soc-thermal/cooling-maps/map1: could not find phandle
-[   39.471841] thermal_sys: Add a cooling_device property with at least one device
-[   39.472543] thermal_sys: failed to build thermal zone soc-thermal: -2
-[   39.474952] thermal thermal_zone0: power_allocator: sustainable_power will be estimated
-[   39.476715] thermal thermal_zone1: power_allocator: sustainable_power will be estimated
-[   39.477522] thermal thermal_zone2: power_allocator: sustainable_power will be estimated
-[   39.478415] thermal thermal_zone3: power_allocator: sustainable_power will be estimated
-[   39.479214] thermal thermal_zone4: power_allocator: sustainable_power will be estimated
-[   39.480441] thermal thermal_zone5: power_allocator: sustainable_power will be estimated
-[   39.483853] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
-[   39.485468] ASID allocator initialised with 65536 entries
-[   39.510249] ramoops: dmesg-0	0x18000@0x0000000000110000
-[   39.510822] ramoops: dmesg-1	0x18000@0x0000000000128000
-[   39.511470] ramoops: console	0x80000@0x0000000000140000
-[   39.512038] ramoops: pmsg	0x30000@0x00000000001c0000
-[   39.516586] printk: console [ramoops-1] enabled
-[   39.517071] pstore: Registered ramoops as persistent store backend
-[   39.517571] ramoops: using 0xe0000@0x110000, ecc: 0
-[   39.885875] rockchip-pm-domain fd8d8000.power-management:power-controller: npu failed to add subdomain nputop: -22
-[   39.886902] rockchip-pm-domain fd8d8000.power-management:power-controller: failed to handle subdomain node power-domain: -22
-[   39.889822] rockchip-pm-domain: probe of fd8d8000.power-management:power-controller failed with error -22
-[   39.980355] OF: amba_device_add() failed (-19) for /dma-controller@fea10000
-[   39.982241] OF: amba_device_add() failed (-19) for /dma-controller@fea30000
-[   40.008645] OF: amba_device_add() failed (-19) for /dma-controller@fed10000
-[   40.072410] pinctrl core: failed to create debugfs directory for pinctrl
-[   40.075735] Note: Use default GPIO_TYPE_V1!
-[   40.090058] rockchip-gpio fd8a0000.gpio: probed /pinctrl/gpio@fd8a0000
-[   40.092036] Note: Use default GPIO_TYPE_V1!
-[   40.093796] rockchip-gpio fec20000.gpio: probed /pinctrl/gpio@fec20000
-[   40.095582] Note: Use default GPIO_TYPE_V1!
-[   40.097220] rockchip-gpio fec30000.gpio: probed /pinctrl/gpio@fec30000
-[   40.099062] Note: Use default GPIO_TYPE_V1!
-[   40.100672] rockchip-gpio fec40000.gpio: probed /pinctrl/gpio@fec40000
-[   40.102603] Note: Use default GPIO_TYPE_V1!
-[   40.104247] rockchip-gpio fec50000.gpio: probed /pinctrl/gpio@fec50000
-[   40.105446] rockchip-pinctrl pinctrl: probed pinctrl
-[   40.332584] fiq_debugger fiq_debugger.0: IRQ fiq not found
-[   40.333193] fiq_debugger fiq_debugger.0: IRQ wakeup not found
-[   40.334134] fiq_debugger_probe: could not install nmi irq handler
-[   35.103686] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
-[   35.107346] Linux version 5.10.226-kdev (rsl@rockdev-ubuntu24) (aarch64-none-linux-gnu-gcc (GNU Toolchain for the A-profile Architecture 10.3-202[   40.31.040161] printk: console [ttyFIQ0] enabled
-7 (arm-10.29)) 10.3.1 20210621, GNU ld (GNU Toolchain for the A-profile Architecture 10.3-2021.07 (arm-10.29)) 2.36.1.20210621) #8 SMP Wed Dec 30 14:59:44 CST 2026
-[   35.126030] random: crng init done
-[   35.151627] Machine model: DCZTL DC A588
-[   35.296435] earlycon: uart8250 at MMIO32 0x00000000feb50000 (options '')
-[   35.301013] printk: bootconsole [uart8250] enabled
-[   35.301746] printk: debug: skip boot console de-registration.
-[   35.309610] efi: UEFI not found.
-[   35.326783] OF: fdt: Reserved memory: failed to reserve memory for node 'drm-logo@00000000': base 0x0000000000000000, size 0 MiB
-[   35.327635] OF: fdt: Reserved memory: failed[   40.345211] Registered fiq debugger ttyFIQ0
- to reserve memory for node 'drm-cubic-lut@00000000': base 0x0000000000000000, size 0 MiB
-[   35.330812] Reserved memory: created CMA memory pool at 0x0000000010000000, size 256 MiB
-[   35.331422] OF: reserved mem: initialized node cma, compatible id shared-dma-pool
-[   35.834347] Zone ranges:
-[   35.834783]   DMA      [mem 0x0000000000000000-0x00000000a7ffffff]
-[   35.836110]   DMA32    empty
-[   35.836369]   Normal   empty
-[   35.836585] Movable zone start for each node
-[   35.836923] Early memory node ranges
-[   35.837241]   node   0: [mem 0x0000000000000000-0x000000000003ffff]
-[   35.837946]   node   0: [mem 0x00000000000a0000-0x00000000000fffff]
-[   35.838358]   node   0: [mem 0x0000000000200000-0x00000000083fffff]
-[   35.838812]   node   0: [mem 0x0000000009400000-0x00000000a7ffffff]
-[   35.839491] Initmem setup node 0 [mem 0x0000000000000000-0x00000000a7ffffff]
-[   35.885967] On node 0, zone DMA: 96 pages in unavailable ranges
-[   35.892264] On node 0, zone DMA: 256 pages in unavailable ranges
-[   36.053905] psci: probing for conduit method from DT.
-[   36.055515] psci: PSCIv1.1 detected in firmware.
-[   36.055920] psci: Using standard PSCI v0.2 function IDs
-[   36.056758] psci: Trusted OS migration not required
-[   36.057457] psci: SMC Calling Convention v1.5
-[   36.062780] [   40percpu: Embedd.3ed53 30 60pa9]ge vs/cccpu 5v0_sys84056 r81s: su92 d3063pp2 u1li2288ed0 b
-[   3y vc6.06c17650] De2v_dtected VIPcinT I-
-cache on CPU0
-[   36.069648] CPU features: detected: GIC system register CPU interface
-[   36.070227] CPU features: detected: Virtualization Host Extensions
-[   36.071625] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
-[   36.074918] alternatives: patching kernel code
-[   36.084211] Built 1 zonelists, mobility grouping on.  Total pages: 672928
-[   36.085276] Kernel command line: earlycon=uart8250,mmio32,0xfeb50000 console=ttyS0,115200 keep_[   4boot0.357con 751] vcc5v0_usbcpdcin: uisuppdllied by vcc12v_dcin
-e.off=1 debugfs=off irqchip.gicv3_pseudo_nmi=0 root=/dev/mmcblk0p4 rootwait rw androidboot.fwver=uboot-dev-12/30/2026
-[   36.100889] Dentry cache hash table entries: 524288 (order[  : 10, 419430 44 0.359643] vcc5v0_usb: supplied by vcbyc5v0te_us,sbdc lininear)
-[  
- 36.107569] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
-[   36.108631] mem auto-init: stack:off, heap alloc:off, heap free:off
-[   36.181038] Memory: 2375764K/2734720K available (20800K kernel code, 3616K rwdata, 7756K rodata, 7232K init, 630K bss, 96812K reserved, 262144K cma-reserved)
-[   36.189920] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
-[   36.192444] ftrace: allocating 63344 entries in 248 pages
-[   37.239879] ftrace: allocated 248 pages with 5 groups
-[   37.299151] rcu: Hierarchical RCU implementation.
-[   37.299584] rcu: 	RCU event tracing is enabled.
-[   37.299908] rcu: 	RCU dyntick-idle grace-period acceleration is enabled.
-[   37.300393] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=2.
-[   37.301138] 	Rude variant of Tasks RCU enabled.
-[   37.301637] rcu: RCU calculated value of scheduler-enlistment delay is 30 jiffies.
-[   37.302199] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
-[   37.324350] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
-[   37.340522] GICv3: GIC: Using split EOI/Deactivate mode
-[   37.341113] GICv3: 960 SPIs implemented
-[   37.341411] GICv3: 0 Extended SPIs implemented
-[   37.344170] GICv3: Distributor has no Range Selector support
-[   37.345030] GICv3: 16 PPIs implemented
-[   37.348744] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
-[   37.356872] ITS@0x00000000fe640000: No ITS detected, giving up
-[   37.358605] ITS@0x00000000fe640000: failed probing (-19)
-[   37.359205] ITS@0x00000000fe660000: No ITS detected, giving up
-[   37.359622] ITS@0x00000000fe660000: failed probing (-19)
-[   37.361005] ITS: No ITS available, not enabling LPIs
-[   37.364429] rcu: 	Offload RCU callbacks from CPUs: (none).[   40.371187] vcc_1v1_nldo_s3: supplied by v
-[  cc 38.434639]5v a0_rcsyh_stimer:
- cp15 timer(s) running at 24.00MHz (phys).
-[   38.435663] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
-[   38.437313] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
-[   38.458571] Console: colour dummy device 80x25
-[   38.462311] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=80000)
-[   38.463[347]   pid_max: defau 4lt: 0.37324704768 ] minimuvcm: 3c501v0
-[ _hos  t:38 s.4up65plie96d 7]by L vccSM5v: 0_usSebcu
-rity Framework initializing
-[   38.468757] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
-[   38.469500] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
-[   38.526788] /cpus/cpu-map/cluster0/core2: Can't get CPU for leaf core
-[   38.544666] rcu: Hierarchical SRCU implementation.
-[   38.554221] msi-controller@fe640000: unable to locate ITS domain
-[   38.554771] msi-controller@fe660000: unable to locate ITS domain
-[   38.557030] msi-controller@fe640000: Unable to locate ITS domain
-[   38.557501] msi-controller@fe660000: Unable to locate ITS domain
-[   38.559090] EFI services will not be available.
-[   38.565029] smp: Bringing up secondary CPUs ...
-[   38.580632] Detected VIPT I-cache on CPU1
-[   38.581795] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
-[   38.582249] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
-[   38.590263] smp: Brought up 1 node, 2 CPUs
-[   38.593388] SMP: Total of 2 processors activated.
-[   38.593769] CPU features: detected: Privileged Access Never
-[   38.594134] CPU features: detected: LSE atomic instructions
-[   38.594490] CPU features: detected: User Access Override
-[   38.595240] CPU features: detected: 32-bit EL0 Support
-[   38.595715] CPU features: detected: Common not Private translations
-[   38.596158] CPU features: detected: RAS Extension Support
-[   38.596629] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
-[   38.597213] CPU features: detected: CRC32 instructions
-[   38.597581] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
-[   38.598070] CPU features: detected: RCpc load-acquire (LDAPR)
-[   39.079957] CPU: All CPU(s) started at EL2
-[   39.169158] devtmpfs: initialized
-[   39.336545] Registered cp15_barrier emulation handler
-[   39.337596] Registered setend emulation handler
-[   39.341240] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 6370867519511994 ns
-[   39.343099] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
-[   39.373975] pinctrl core: initialized pinctrl subsystem
-[   39.374465] pinctrl core: failed to create debugfs directory
-[   39.393653] DMI not present or invalid.
-[   39.404623] NET: Registered protocol family 16
-[   39.440481] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
-[   39.442334] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
-[   39.443223] audit: initializing netlink subsys (disabled)
-[   39.448394] audit: type=2000 audit(0.926:1): state=initialized audit_enabled=0 res=1
-[   39.460823] Registered FIQ tty driver
-[   39.465015] thermal_sys: Registered thermal governor 'fair_share'
-[   39.465146] thermal_sys: Registered thermal governor 'step_wise'
-[   39.465895] thermal_sys: Registered thermal governor 'user_space'
-[   39.466314] thermal_sys: Registered thermal governor 'power_allocator'
-[   39.470865] OF: /thermal-zones/soc-thermal/cooling-maps/map1: could not find phandle
-[   39.471841] thermal_sys: Add a cooling_device property with at least one device
-[   39.472543] thermal_sys: failed to build thermal zone soc-thermal: -2
-[   39.474952] thermal thermal_zone0: power_allocator: sustainable_power will be estimated
-[   39.476715] thermal thermal_zone1: power_allocator: sustainable_power will be estimated
-[   39.477522] thermal thermal_zone2: power_allocator: sustainable_power will be estimated
-[   39.478415] thermal thermal_zone3: power_allocator: sustainable_power will be estimated
-[   39.479214] thermal thermal_zone4: power_allocator: sustainable_power will be estimated
-[   39.480441] thermal thermal_zone5: power_allocator: sustainable_power will be estimated
-[   39.483853] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
-[   39.485468] ASID allocator initialised with 65536 entries
-[   39.510249] ramoops: dmesg-0	0x18000@0x0000000000110000
-[   39.510822] ramoops: dmesg-1	0x18000@0x0000000000128000
-[   39.511470] ramoops: console	0x80000@0x0000000000140000
-[   39.512038] ramoops: pmsg	0x30000@0x00000000001c0000
-[   39.516586] printk: console [ramoops-1] enabled
-[   39.517071] pstore: Registered ramoops as persistent store backend
-[   39.517571] ramoops: using 0xe0000@0x110000, ecc: 0
-[   39.885875] rockchip-pm-domain fd8d8000.power-management:power-controller: npu failed to add subdomain nputop: -22
-[   39.886902] rockchip-pm-domain fd8d8000.power-management:power-controller: failed to handle subdomain node power-domain: -22
-[   39.889822] rockchip-pm-domain: probe of fd8d8000.power-management:power-controller failed with error -22
-[   39.980355] OF: amba_device_add() failed (-19) for /dma-controller@fea10000
-[   39.982241] OF: amba_device_add() failed (-19) for /dma-controller@fea30000
-[   40.008645] OF: amba_device_add() failed (-19) for /dma-controller@fed10000
-[   40.072410] pinctrl core: failed to create debugfs directory for pinctrl
-[   40.075735] Note: Use default GPIO_TYPE_V1!
-[   40.090058] rockchip-gpio fd8a0000.gpio: probed /pinctrl/gpio@fd8a0000
-[   40.092036] Note: Use default GPIO_TYPE_V1!
-[   40.093796] rockchip-gpio fec20000.gpio: probed /pinctrl/gpio@fec20000
-[   40.095582] Note: Use default GPIO_TYPE_V1!
-[   40.097220] rockchip-gpio fec30000.gpio: probed /pinctrl/gpio@fec30000
-[   40.099062] Note: Use default GPIO_TYPE_V1!
-[   40.100672] rockchip-gpio fec40000.gpio: probed /pinctrl/gpio@fec40000
-[   40.102603] Note: Use default GPIO_TYPE_V1!
-[   40.104247] rockchip-gpio fec50000.gpio: probed /pinctrl/gpio@fec50000
-[   40.105446] rockchip-pinctrl pinctrl: probed pinctrl
-[   40.332584] fiq_debugger fiq_debugger.0: IRQ fiq not found
-[   40.333193] fiq_debugger fiq_debugger.0: IRQ wakeup not found
-[   40.334134] fiq_debugger_probe: could not install nmi irq handler
-[   40.340161] printk: console [ttyFIQ0] enabled
-[   40.345211] Registered fiq debugger ttyFIQ0
-[   40.353609] vcc5v0_sys: supplied by vcc12v_dcin
-[   40.357751] vcc5v0_usbdcin: supplied by vcc12v_dcin
-[   40.359643] vcc5v0_usb: supplied by vcc5v0_usbdcin
-[   40.371187] vcc_1v1_nldo_s3: supplied by vcc5v0_sys
-[   40.374704] vcc5v0_host: supplied by vcc5v0_usb
-[   40.498272] iommu: Default domain type: Translated 
-[   40.498272] iommu: Default domain type: Translated 
-[   40.512807] SCSI subsystem initialized
-[   40.512807] SCSI subsystem initialized
-[   40.516375] usbcore: registered new interface driver usbfs
-[   40.516375] usbcore: registered new interface driver usbfs
-[   40.517408] usbcore: registered new interface driver hub
-[   40.517408] usbcore: registered new interface driver hub[   40.51
-8196] usbcore: registered new device driver usb
-[   40.518196] usbcore: registered new device driver usb
-[   40.520029] mc: Linux media interface: v0.10
-[   40.520029] mc: Linux media interface: v0.10
-[   40.520826] videodev: Linux video capture interface: v2.00
-[   40.520826] videodev: Linux video capture interface: v2.00
-[   40.521769] cec: Failed to create debugfs cec dir
-[   40.521769] cec: Failed to create debugfs cec dir
-[   40.522690] pps_core: LinuxPPS API ver. 1 registered
-[ [   40.522690] pps_core: L  in40ux.5PP23S 10AP8]I  pvepsr. 1 registered_c
-ore: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
-[   40.523108] pps_core: Software ver. 5.3.6 -[   Cop 40.yright 2005245435-] PT20P cl07 Rocodk suolpporfot re Ggiiomettsti ered<g
-iometti@linux.it>
-[   40.524543] PTP clock support registered
-[   40.526241] EDAC MC: Ver: 3.0.0
-[   40.526241] EDAC MC: Ver: 3.0.0
-[   40.534003] arm-scmi firmware:scmi: SCMI Notifications - Core Enabled.
-[   40.534003] arm-scmi firmware:scmi: SCMI Notifications - Core Enabled.
-[   40.538839] arm-scmi firmware:scmi: SCMI Protocol v2.0 'rockchip:' Firmware version 0x0
-[   40.538839] arm-scmi firmware:scmi: SCMI Protocol v2.0 'rockchip:' Firmware version 0x0
-[   40.555765] Advanced Linux Sound Architecture Driver Initialized.
-[   40.555765] Advanced Linux Sound Architecture Driver Initialized.
-[   40.572824] Bluetooth: Core ver 2.22
-[   40.572824] Bluetooth: Core ver 2.22
-[   40.573459] NET: Registered protocol family 31
-[   40.573459] NET: Registered[  pr  otoc40.5ol7413 f8]amily 3 Blue1
-tooth: HCI device and connection manager initialized
-[   40.574138] Bluetooth: HCI device and connection manager initialized
-[   40.575499] Bluetooth: HCI socket layer initialized
-[   40.575499] Bluetooth: HCI sock[   40.576111] Bluetooth: L2CAP socket layer initialized
-et layer initialized
-[   40.576111] Bluetooth: L2CAP socket layer initialized
-[   40.577098] Bluetooth: SCO socket layer initialized
-[   40.577098] Bluetooth: SCO socket layer initialized
-[   40.583704] rockchip-cpuinfo cpuinfo: SoC		: 0
-[   40.583704] rockchip-cpui[   40.584nfo c29puinfo: 4] rSoockcC		:hip-cpuinf 0
-o cpuinfo: Serial		: 0000000000000000
-[   40.584294] rockchip-cpuinfo cpuinfo: Serial		: 0000000000000000
-[   40.595816] clocksource: Switched to clocksource arch_sys_counter
-[   40.595816] clocksource: Switched to clocksource arch_sys_counter
-[   41.841547] NET: Registered protocol family 2
-[   41.841547] NET: Registered protocol family 2
-[   41.845427] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
-[   41.845427] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
-[   41.858832] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
-[   41.858832] tcp_listen_portaddr_hash hash table entr[   41.8ies: 20459848 6](ord TerCP:  e3,st 32768ab bliytshedes hash , talible ennetries: 32768 ar(o)
-rder: 6, 262144 bytes, linear)
-[   41.859846] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
-[   41.862333] TCP bind hash table entries: 32768 (order: 7, 524288 bytes, linear)
-[   41.862333] TCP bind hash table entries: 32768 (order: 7, 524288 bytes, linear)
-[   41.866356] TCP: Hash tables configured (established 32768 bind 32768)
-[   41.866356] TCP: Hash tables configured (established 32768 bind 32768)
-[   41.869727] UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
-[   41.869727] UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
-[   41.870820] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
-[   41.870820] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
-[   41.874723] NET: Registered protocol family 1
-[   41.874723] NET: Registered protocol family 1
-[   41.882824] RPC: Registered named UNIX socket transport module.
-[   41.88[   2824] RP41.883428] RPC: RegisteC:red  Rudp transport megodulise.te
-red named [ UNIX  41 s.8840o78] RPC: Registered tcp transport module.
-cket transport module.
-[   41.883428] RPC: Registered udp transport module.
-[   41.884078] RPC: Registere[   41.88d tcp transport mo55du04le] .RP
-C: Registered tcp NFSv4.1 backchannel transport module.
-[   41.885504] RPC: Registered tcp NFSv4.1 backchannel transport module.
-[   41.892170] PCI: CLS 0 bytes, default 64
-[   41.892170] PCI: CLS 0 bytes, default 64
-[   41.911412] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 counters available
-[   41.911412] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 counters available
-[   41.937257] Initialise system trusted keyrings
-[   41.937257] Initialise system trusted keyrings
-[   41.940661] workingset: timestamp_bits=46 max_order=20 bucket_order=0
-[   41.940661] workingset: timestamp_bits=46 max_order=20 bucket_order=0
-[   41.962745] squashfs: version 4.0 (2009/01/31) Phillip Lougher
-[   41.962745] squashfs: version 4.0 (2009/01/31) Phillip Lougher
-[   41.969315] NFS: Registering the id_resolver key type
-[   41.969315] NFS: Registering the id_resolver key type
-[   41.970404] Key type id_resolver registered
-[[   41.97   41.9708009] Key type id_legacy registered
-404] Key type id_resolver registered
-[   41.970809] Key type id_legacy registered
-[   41.972880] ntfs: driver 2.1.32 [Flags: R/O].
-[   41.972880] ntfs: driver 2.1.32 [Flags: R/O].
-[   41.973977] jffs2: version 2.2. (NAND) © 2001-2006 Red Hat, Inc.
-[   41.973977] jffs2: version 2.2. (NAND) © 2001-2006 Red Hat, Inc.
-[   41.976344] fuse: init (API version 7.32)
-[   41.976344] fuse: init (API version 7.32)
-[   41.978759] SGI XFS with security attributes, no debug enabled
-[   41.978759] SGI XFS with security attributes, no debug enabled
-[   42.025072] NET: Registered protocol family 38
-[   42.025072] NET: Registered protocol family 38
-[   42.025999] Key type asymmetric registered
-[   42.025999] Key type asymmetric regis[   tered
-42.026614] Asymmetric key parser 'x509' registered
-[   42.026614] Asymmetric key parser 'x509' registered
-[   42.027913] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 242)
-[   42.027913] Block layer SCSI[    generi42.0c 28(bsg72) 3]dr iivo ersc vheduler mq-deadline registered
-ersion 0.4 loaded (major 242)
-[   42.028723] io schedu[   42.029564] io scler hemq-ddulerea kdlybinere re reggiissttereder
-ed
-[   42.029564] io scheduler kyber registered
-[   42.037102] rockchip-csi2-dphy-hw fedc0000.csi2-dphy0-hw: csi2 dphy hw probe successfully!
-[   42.037102] rockchip-csi2-dphy-hw fedc0000.csi2-dphy0-hw: csi2 dphy hw probe successfully!
-[   42.038736] rockchip-csi2-dphy-hw fedc8000.csi2-dphy1-hw: csi2 dphy hw probe successfully!
-[   42.038736] rockchip-csi2-dphy-hw fedc8000.csi2-dphy1-hw: csi2 dphy hw probe successfully!
-[   42.071919] /phy@fed80000: Failed to get clk index: 3 ret: -517
-[   42.071919] /phy@fed80000: Failed to get clk index: 3 ret: -517
-[   42.074594] /phy@fed90000: Failed to get clk index: 3 ret: -517
-[   42.074594] /phy@fed90000: Failed to get clk index: 3 ret: -517
-[   42.086207] pwm-backlight backlight: supply power not found, using dummy regulator
-[   42.086207] pwm-backlight backlight: supply power not found, using dummy regulator
-[   42.092703] iep: Module initialized.
-[   42.092703] iep: Module initialized.
-[   42.093456] mpp_service mpp-srv: 
-[[   42.0   42.09393456] mpp_servic77e mp3]p-sr mv:pp_s ervice mpp-srv: probe star
-t
-[   42.093773] mpp_service mpp-srv: probe start
-[   42.109028] mpp_vepu2 jpege-ccu: probing start
-[   42.109028] mpp_vepu2 jpege-c[   42.109694] mpp_vepucu: p2 jpege-ccu: probing finish
-robing start
-[   42.109694] mpp_vepu2 jpege-ccu: probing finish
-[   42.114665] mpp_rkvenc2 rkvenc-ccu: probing start
-[   42.114665] mpp_rkve[ nc2 rkvenc-ccu:   42pr.115obin23g 0]st martpp_r
-kvenc2 rkvenc-ccu: probing finish
-[   42.115230] mpp_rkvenc2 rkvenc-ccu: probing finish
-[   42.118720] mpp_av1dec: Adding child /av1d@fdc70000
-[   42.118720] mpp_av1dec: Adding child /av1d@fdc70000
-[   42.121506] mpp_av1dec: register device av1d-master
-[   42.121506] mpp_av1dec: register d[   42.1evice av122d-21ma4] msterpp
-_service mpp-srv: probe success
-[   42.122214] mpp_service mpp-srv: probe success
-[   42.189698] Failed to create pvtm debug directory
-[   42.189698] Failed to create pvtm debug directory
-[   42.192230] rockchip-pvtm fda40000.pvtm: pvtm@0 probed
-[   42.192230] rockchip-pvtm fda40000.pvtm: pvtm@0 probed
-[   42.193153] rockchip-pvtm fda50000.pvtm: pvtm@1 probed
-[   42.193153] rockchip-pvtm fda50000.pvtm: pvtm@1 pr[   42.obed
-193951] rockchip-pvtm fda60000.pvtm: pvtm@2 probed
-[   42.193951] rockchip-pvtm fda60000.pvtm: pvtm@2 probed
-[   42.195291] rockchip-pvtm fdaf0000.pvtm: pvtm@3 probed
-[   42.195291] rockchip-pvtm fdaf0000.pvtm: pvtm@[   42.19603 p50] rorobedck
-chip-pvtm fdb30000.pvtm: pvtm@4 probed
-[   42.196050] rockchip-pvtm fdb30000.pvtm: pvtm@4 probed
-[   42.199623] rockchip-system-monitor rockchip-system-monitor: system monitor probe
-[   42.199623] rockchip-system-monitor rockchip-system-monitor: system monitor probe
-[   42.212405] Serial: 8250/16550 driver, 10 ports, IRQ sharing disabled
-[   42.212405] Serial: 8250/16550 driver, 10 ports, IRQ sharing disabled
-[   42.295288] rockchip-drm display-subsystem: [drm:rockchip_drm_platform_probe] *ERROR* No available vop found for display-subsystem.
-[   42.295288] rockchip-drm display-subsystem: [drm:rockchip_drm_platform_probe] *ERROR* No available vop found for display-subsystem.
-[   42.297917] no ATF memory for init
-[   42.297917] no ATF memory for init
-[   42.352170] brd: module loaded
-[   42.352170] brd: module loaded
-[   42.374367] loop: module loaded
-[   42.374367] loop: module loaded
-[   42.377039] zram: Added device: zram0
-[   42.377039] zram: Added device: zram0
-[   42.378818] lkdtm: No crash points registered, enable through debugfs
-[   42.378818] lkdtm: No crash points registered, enable through debugfs
-[   42.388112] no ATF memory for init
-[   42.388112] no ATF memory for init
-[   42.410287] tun: Universal TUN/TAP device driver, 1.6
-[   42.410287] tun: Universal TUN/TAP device driver, 1.6
-[   42.411992] CAN device driver interface
-[   42.411992] CAN device driver interface
-[   42.424521] usbcore: registered new interface driver rtl8150
-[   42.424521] usbcore: registered new interfac[   42e dr.4iv25er38 r2] utlsb8150core: re
-gistered new interface driver r8152
-[   42.425382] usbcore: registered ne[ w in  te42rface .426dr344] usbcore: regiiverst rer8152
-ed new interface driver asix
-[   42.426344] usbcore[   42.4273: registered new38] usbcore: registered new inte interfacerfac drie drver ivasix
-er ax88179_178a
-[   42.427338] usbcore: registered new interface driver ax88179_178a
-[   42.428974] usbcore: registered new interface driver cdc_ether
-[   42.428974] usbcore: registered ne[   42.4w interfac29835]e  udrivsbcoreer:  cdcre_ether
-gistered new interface driver net1080
-[   42.429835] usbcore: register[   4e2.430750] usbcod renew : inreterfgiace drsteriver nedet1080
- new interface driver rndis_host
-[   42.430750] usbcore: registered new interface driver rndis_h[   ost
-42.432315] usbcore: registered new interface driver cdc_subset
-[   42.432315] usbcore: registered new interface drive[ r   cd42c_.432su99bs5]e usbcore: registeredt n
-ew interface driver zaurus
-[   42.432995] usbcore: registered new interface [   42.434264] usbcore: redriver zaurus
-gistered new interface driver cdc_ncm
-[   42.434264] usbcore: registered new interface driver cdc_ncm
-[   42.435541] usbcore: registered new interface driver qmi_wwan_q
-[   42.435541] usbcore: registered new [   42.436288interface driver qmi_] uswwan_qbcor
-e: registered new interface driver qmi_wwan
-[   42.436288] usbcore: regis[   42.43725tere8]d new interfa ucesb dcorire: registered new interface driver cdc_mbim
-ver qmi_wwan
-[   42.437258] usbcore: registered new interface driver cdc_mbim
-[   42.448608] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
-[   42.448608] ehci_hc[   42.4494d: USB 2.003 'Enha] ncehedci-pci' Host:  ConEHtrCIol PleCI pr la(EtfHCorI) Drim drveiverr
+[   34.689793] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[   34.693568] Linux version 5.10.226-kdev (rsl@rockdev-ubuntu24) (aarch64-none-linux-gnu-gcc (GNU Toolchain for the A-profile Architecture 10.3-2021.07 (arm-10.29)) 10.3.1 20210621, GNU ld (GNU Toolchain for the A-profile Architecture 10.3-2021.07 (arm-10.29)) 2.36.1.20210621) #8 SMP Wed Dec 30 14:59:44 CST 2026
+[   34.712776] random: crng init done
+[   34.738745] Machine model: DCZTL DC A588
+[   34.883846] earlycon: uart8250 at MMIO32 0x00000000feb50000 (options '')
+[   34.888023] printk: bootconsole [uart8250] enabled
+[   34.888766] printk: debug: skip boot console de-registration.
+[   34.896915] efi: UEFI not found.
+[   34.914769] OF: fdt: Reserved memory: failed to reserve memory for node 'drm-logo@00000000': base 0x0000000000000000, size 0 MiB
+[   34.915632] OF: fdt: Reserved memory: failed to reserve memory for node 'drm-cubic-lut@00000000': base 0x0000000000000000, size 0 MiB
+[   34.926916] Reserved memory: created CMA memory pool at 0x0000000010000000, size 256 MiB
+[   34.927590] OF: reserved mem: initialized node cma, compatible id shared-dma-pool
+[   35.385241] Zone ranges:
+[   35.385627]   DMA      [mem 0x0000000000000000-0x00000000a7ffffff]
+[   35.387043]   DMA32    empty
+[   35.387320]   Normal   empty
+[   35.387538] Movable zone start for each node
+[   35.387878] Early memory node ranges
+[   35.388208]   node   0: [mem 0x0000000000000000-0x000000000003ffff]
+[   35.388909]   node   0: [mem 0x00000000000a0000-0x00000000000fffff]
+[   35.389326]   node   0: [mem 0x0000000000200000-0x00000000083fffff]
+[   35.389823]   node   0: [mem 0x0000000009400000-0x00000000a7ffffff]
+[   35.390557] Initmem setup node 0 [mem 0x0000000000000000-0x00000000a7ffffff]
+[   35.395874] On node 0, zone DMA: 96 pages in unavailable ranges
+[   35.401717] On node 0, zone DMA: 256 pages in unavailable ranges
+[   35.564310] psci: probing for conduit method from DT.
+[   35.565924] psci: PSCIv1.1 detected in firmware.
+[   35.566302] psci: Using standard PSCI v0.2 function IDs
+[   35.567170] psci: Trusted OS migration not required
+[   35.567941] psci: SMC Calling Convention v1.5
+[   35.573811] percpu: Embedded 30 pages/cpu s84056 r8192 d30632 u122880
+[   35.578909] Detected VIPT I-cache on CPU0
+[   35.581031] CPU features: detected: GIC system register CPU interface
+[   35.581623] CPU features: detected: Virtualization Host Extensions
+[   35.583098] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[   35.586582] alternatives: patching kernel code
+[   35.595933] Built 1 zonelists, mobility grouping on.  Total pages: 672928
+[   35.597016] Kernel command line: earlycon=uart8250,mmio32,0xfeb50000 console=ttyS0,115200 keep_bootcon cpuidle.off=1 debugfs=off irqchip.gicv3_pseudo_nmi=0 root=/dev/mmcblk0p4 rootwait rw androidboot.fwver=uboot-dev-12/30/2026
+[   35.613002] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[   35.619751] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[   35.620800] mem auto-init: stack:off, heap alloc:off, heap free:off
+[   35.694013] Memory: 2375764K/2734720K available (20800K kernel code, 3616K rwdata, 7756K rodata, 7232K init, 630K bss, 96812K reserved, 262144K cma-reserved)
+[   35.703439] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[   35.706081] ftrace: allocating 63344 entries in 248 pages
+[   36.780584] ftrace: allocated 248 pages with 5 groups
+[   36.799347] rcu: Hierarchical RCU implementation.
+[   36.799746] rcu: 	RCU event tracing is enabled.
+[   36.800076] rcu: 	RCU dyntick-idle grace-period acceleration is enabled.
+[   36.800566] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=2.
+[   36.801291] 	Rude variant of Tasks RCU enabled.
+[   36.801798] rcu: RCU calculated value of scheduler-enlistment delay is 30 jiffies.
+[   36.802395] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[   36.824795] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[   36.840961] GICv3: GIC: Using split EOI/Deactivate mode
+[   36.841598] GICv3: 960 SPIs implemented
+[   36.841900] GICv3: 0 Extended SPIs implemented
+[   36.844690] GICv3: Distributor has no Range Selector support
+[   36.845574] GICv3: 16 PPIs implemented
+[   36.849366] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
+[   36.857629] ITS@0x00000000fe640000: No ITS detected, giving up
+[   36.859384] ITS@0x00000000fe640000: failed probing (-19)
+[   36.859997] ITS@0x00000000fe660000: No ITS detected, giving up
+[   36.860417] ITS@0x00000000fe660000: failed probing (-19)
+[   36.861795] ITS: No ITS available, not enabling LPIs
+[   36.865292] rcu: 	Offload RCU callbacks from CPUs: (none).
+[   37.960605] arch_timer: cp15 timer(s) running at 24.00MHz (phys).
+[   37.961675] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[   37.963335] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[   37.984958] Console: colour dummy device 80x25
+[   37.988417] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=80000)
+[   37.989473] pid_max: default: 32768 minimum: 301
+[   37.992365] LSM: Security Framework initializing
+[   37.995198] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[   37.995950] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[   38.053038] /cpus/cpu-map/cluster0/core2: Can't get CPU for leaf core
+[   38.071373] rcu: Hierarchical SRCU implementation.
+[   38.081118] msi-controller@fe640000: unable to locate ITS domain
+[   38.081605] msi-controller@fe660000: unable to locate ITS domain
+[   38.083919] msi-controller@fe640000: Unable to locate ITS domain
+[   38.084393] msi-controller@fe660000: Unable to locate ITS domain
+[   38.086024] EFI services will not be available.
+[   38.092073] smp: Bringing up secondary CPUs ...
+[   38.107619] Detected VIPT I-cache on CPU1
+[   38.108825] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
+[   38.109254] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
+[   38.117011] smp: Brought up 1 node, 2 CPUs
+[   38.120093] SMP: Total of 2 processors activated.
+[   38.120476] CPU features: detected: Privileged Access Never
+[   38.120843] CPU features: detected: LSE atomic instructions
+[   38.121235] CPU features: detected: User Access Override
+[   38.121779] CPU features: detected: 32-bit EL0 Support
+[   38.122438] CPU features: detected: Common not Private translations
+[   38.122861] CPU features: detected: RAS Extension Support
+[   38.123474] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[   38.124096] CPU features: detected: CRC32 instructions
+[   38.124440] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[   38.124912] CPU features: detected: RCpc load-acquire (LDAPR)
+[   38.590581] CPU: All CPU(s) started at EL2
+[   38.680334] devtmpfs: initialized
+[   38.844153] Registered cp15_barrier emulation handler
+[   38.845027] Registered setend emulation handler
+[   38.849243] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 6370867519511994 ns
+[   38.850854] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[   38.882995] pinctrl core: initialized pinctrl subsystem
+[   38.883487] pinctrl core: failed to create debugfs directory
+[   38.903983] DMI not present or invalid.
+[   38.915846] NET: Registered protocol family 16
+[   38.952572] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[   38.955049] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[   38.956341] audit: initializing netlink subsys (disabled)
+[   38.961378] audit: type=2000 audit(0.906:1): state=initialized audit_enabled=0 res=1
+[   38.973990] Registered FIQ tty driver
+[   38.978411] thermal_sys: Registered thermal governor 'fair_share'
+[   38.978550] thermal_sys: Registered thermal governor 'step_wise'
+[   38.978973] thermal_sys: Registered thermal governor 'user_space'
+[   38.979401] thermal_sys: Registered thermal governor 'power_allocator'
+[   38.983934] OF: /thermal-zones/soc-thermal/cooling-maps/map1: could not find phandle
+[   38.985078] thermal_sys: Add a cooling_device property with at least one device
+[   38.985987] thermal_sys: failed to build thermal zone soc-thermal: -2
+[   38.988347] thermal thermal_zone0: power_allocator: sustainable_power will be estimated
+[   38.989932] thermal thermal_zone1: power_allocator: sustainable_power will be estimated
+[   38.990754] thermal thermal_zone2: power_allocator: sustainable_power will be estimated
+[   38.991724] thermal thermal_zone3: power_allocator: sustainable_power will be estimated
+[   38.992570] thermal thermal_zone4: power_allocator: sustainable_power will be estimated
+[   38.993497] thermal thermal_zone5: power_allocator: sustainable_power will be estimated
+[   38.996980] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[   38.998713] ASID allocator initialised with 65536 entries
+[   39.022798] ramoops: dmesg-0	0x18000@0x0000000000110000
+[   39.023383] ramoops: dmesg-1	0x18000@0x0000000000128000
+[   39.024177] ramoops: console	0x80000@0x0000000000140000
+[   39.024658] ramoops: pmsg	0x30000@0x00000000001c0000
+[   39.029204] printk: console [ramoops-1] enabled
+[   39.029612] pstore: Registered ramoops as persistent store backend
+[   39.030229] ramoops: using 0xe0000@0x110000, ecc: 0
+[   39.416524] rockchip-pm-domain fd8d8000.power-management:power-controller: npu failed to add subdomain nputop: -22
+[   39.417538] rockchip-pm-domain fd8d8000.power-management:power-controller: failed to handle subdomain node power-domain: -22
+[   39.420637] rockchip-pm-domain: probe of fd8d8000.power-management:power-controller failed with error -22
+[   39.512762] OF: amba_device_add() failed (-19) for /dma-controller@fea10000
+[   39.514525] OF: amba_device_add() failed (-19) for /dma-controller@fea30000
+[   39.541715] OF: amba_device_add() failed (-19) for /dma-controller@fed10000
+[   39.605667] pinctrl core: failed to create debugfs directory for pinctrl
+[   39.609322] Note: Use default GPIO_TYPE_V1!
+[   39.623561] rockchip-gpio fd8a0000.gpio: probed /pinctrl/gpio@fd8a0000
+[   39.625659] Note: Use default GPIO_TYPE_V1!
+[   39.627384] rockchip-gpio fec20000.gpio: probed /pinctrl/gpio@fec20000
+[   39.629190] Note: Use default GPIO_TYPE_V1!
+[   39.630768] rockchip-gpio fec30000.gpio: probed /pinctrl/gpio@fec30000
+[   39.632625] Note: Use default GPIO_TYPE_V1!
+[   39.634261] rockchip-gpio fec40000.gpio: probed /pinctrl/gpio@fec40000
+[   39.636269] Note: Use default GPIO_TYPE_V1!
+[   39.637954] rockchip-gpio fec50000.gpio: probed /pinctrl/gpio@fec50000
+[   39.639109] rockchip-pinctrl pinctrl: probed pinctrl
+[   39.869066] fiq_debugger fiq_debugger.0: IRQ fiq not found
+[   39.869879] fiq_debugger fiq_debugger.0: IRQ wakeup not found
+[   39.870857] fiq_debugger_probe: could not install nmi irq handler
+[   34.689793] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[   34.693568] Linux version 5.10.226-kdev (rsl@rockdev-ubuntu24) (aa[   39.8764rch76] printk: con64-nsoleon [ttyFe-IQ0]li enablednux-gnu-
+gcc (GNU Toolchain for the A-profile Architecture 10.3-2021.07 (arm-10.29)) 10.3.1 20210621, GNU ld (GNU Toolchain for the A-profile Architecture 10.3-2021.07 (arm-10.29)) 2.36.1.20210621) #8 SMP Wed Dec 30 14:59:44 CST 2026
+[   34.712776] random: crng init done
+[   34.738745] Machine model: DCZTL DC A588
+[   34.883846] earlycon: uart8250 at MMIO32 0x00000000feb50000 (options '')
+[   34.888023] printk: bootconsole [uart8250] enabled
+[   34.888766] printk: debug: skip boot console de-registration.
+[   34.896915] efi: UEFI not found.
+[   34.914769] OF: fdt: Reserved memory: failed to reserve memory for node 'drm-logo@00000000': base 0x0000000000000000, size 0 MiB[  
+[   34.91 39.8813567232] Re] OF: fdt: Reservgistered fiq debued mgger temory: failed to retyFIQ0serve mem
+ory for node 'drm-cubic-lut@00000000': base 0x0000000000000000, size 0 MiB
+[   34.926916] Reserved memory: created CMA memory pool at 0x0000000010000000, size 256 MiB
+[   34.927590] OF: reserved mem: initialized node cma, compatible id shared-dma-pool
+[   35.385241] Zone ranges:
+[   35.385627]   DMA      [mem 0x0000000000000000-0x00000000a7ffffff]
+[   35.387043]   DMA32    empty
+[   35.387320]   Normal   empty
+[   35.387538] Movable zone start for each node
+[   35.387878] Early memory node ranges
+[   35.388208]   node   0: [mem 0x0000000000000000-0x000000000003ffff]
+[   35.388909]   node   0: [mem 0x00000000000a0000-0x00000000000fffff]
+[   35.389326]   node   0: [mem 0x0000000000200000-0x00000000083fffff]
+[   35.389823]   node   0: [mem 0x0000000009400000-0x00000000a7ffffff]
+[   35.390557] Initmem setup node 0 [mem 0x0000000000000000-0x00000000a7ffffff]
+[   35.395874] On node 0, zone DMA: 96 pages in unavailable ranges
+[   35.401717] On node 0, zone DMA: 256 pages in unavailable ranges
+[   35.564310] psci: probing for conduit method from DT.
+[   35.565924] psci: PSCIv1.1 detected in firmware.
+[   35.566302] psci: Using standard PSCI v0.2 function IDs
+[   35.567170] psci: Trusted OS migration not required
+[   35.567941] psci: SMC Calling Conventi[   39.889839] vcc5v0_sys: suppliedon v1.5 by vcc12v_
+[   35.573811]dcin percpu: Embe
+dded 30 pages/cpu s84056 r8192 d30632 u122880
+[   35.578909] Detected VIPT I-cache on CPU0
+[   35.581031] CPU features: detected: GIC system register CPU interface
+[   35.581623] CPU features: detected: Virtualization Host Extensions
+[   35.583098] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[   35.586582] alternatives: patching kernel code
+[   35.595933] Built 1 zonelists, mob[   39.893011] vcc5v0_usbdcin: supplied by vilcc12itv_y dcin
+grouping on.  Total pages: 672928
+[   35.597016] Kernel command line: earlycon=uart8250,mmio32,0xfeb50000 console=ttyS0,115200 keep_bootcon cpuidle.off=1 debugfs=off irqch[   39.8948ip.g84] vcicv3c5v0_p_usb: suseppliedud by o_vcc5v0nm_usbdcini=0 root=/dev/mm
+cblk0p4 rootwait rw androidboot.fwver=uboot-dev-12/30/2026
+[   35.613002] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[   35.619751] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[   35.620800] mem auto-init: stack:off, heap alloc:off, heap free:off
+[   35.694013] Memory: 2375764K/2734720K available (20800K kernel code, 3616K rwdata, 7756K rodata, 7232K init, 630K bss, 96812K reserved, 262144K cma-reserved)
+[   35.703439] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[   35.706081] ftrace: allocating 63344 entries in 248 pages
+[   36.780584] ftrace: allocated 248 pages with 5 groups
+[   36.799347] rcu: Hierarchical RCU implementation.
+[   36.799746] rcu: 	RCU event tracing is enabled.
+[   36.800076] rcu: 	RCU dyntick-idle grace-period acceleration is enabled.
+[   36.800566] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=2.
+[   36.801291] 	Rude variant of Tasks RCU enabled.
+[   36.801798] rcu: RCU calculated value of scheduler-enlistment delay is 30 jiffies.
+[   36.802395] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[   36.824795] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[   36.840961] GICv3: GIC: Using split EOI/Deactivate mode
+[   36.841598] GICv3: 960 SPIs implemented
+[   36.841900] GICv3: 0 Extended SPIs implemented
+[   36.844690] GICv3: Distributor has no Range Selector support
+[   36.845574] GICv3: 16 PPIs implemented
+[   36.849366] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
+[   36.857629] ITS@0x00000000fe640000: No ITS detected, giving up
+[   36.859384] ITS@0x00000000fe640000: failed probing (-19)
+[   36.859997] ITS@0x00000000fe660000: No ITS detected, giving up
+[   36.860417] ITS@0x00000000fe660000: failed probing (-19)
+[   36.861795] ITS: No ITS available, not enabling LPIs
+[   36.865292] rcu: 	Offload RCU callbacks from CPUs: (none).
+[   37.96060[   35] 9.90ar7165ch_tim] vcc_er: cp11v1_5 nltido_s3: supplied by vcc5v0_sys
+mer(s) running at 24.00MHz (phys).
+[   37.961675] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[   37.963335] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[   37.984958] Console: colour dummy device 80x25
+[   37.988417] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS[   39. (lpj=80091049300)
+[ ] vc  37c5v0_hos.989473]t: s pid_maxuppl: ied byde vcc5v0_fault: 32768 minusb
+imum: 301
+[   37.992365] LSM: Security Framework initializing
+[   37.995198] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[   37.995950] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[   38.053038] /cpus/cpu-map/cluster0/core2: Can't get CPU for leaf core
+[   38.071373] rcu: Hierarchical SRCU implementation.
+[   38.081118] msi-controller@fe640000: unable to locate ITS domain
+[   38.081605] msi-controller@fe660000: unable to locate ITS domain
+[   38.083919] msi-controller@fe640000: Unable to locate ITS domain
+[   38.084393] msi-controller@fe660000: Unable to locate ITS domain
+[   38.086024] EFI services will not be available.
+[   38.092073] smp: Bringing up secondary CPUs ...
+[   38.107619] Detected VIPT I-cache on CPU1
+[   38.108825] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
+[   38.109254] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
+[   38.117011] smp: Brought up 1 node, 2 CPUs
+[   38.120093] SMP: Total of 2 processors activated.
+[   38.120476] CPU features: detected: Privileged Access Never
+[   38.120843] CPU features: detected: LSE atomic instructions
+[   38.121235] CPU features: detected: User Access Override
+[   38.121779] CPU features: detected: 32-bit EL0 Support
+[   38.122438] CPU features: detected: Common not Private translations
+[   38.122861] CPU features: detected: RAS Extension Support
+[   38.123474] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[   38.124096] CPU features: detected: CRC32 instructions
+[   38.124440] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[   38.124912] CPU features: detected: RCpc load-acquire (LDAPR)
+[   38.590581] CPU: All CPU(s) started at EL2
+[   38.680334] devtmpfs: initialized
+[   38.844153] Registered cp15_barrier emulation handler
+[   38.845027] Registered setend emulation handler
+[   38.849243] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 6370867519511994 ns
+[   38.850854] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[   38.882995] pinctrl core: initialized pinctrl subsystem
+[   38.883487] pinctrl core: failed to create debugfs directory
+[   38.903983] DMI not present or invalid.
+[   38.915846] NET: Registered protocol family 16
+[   38.952572] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[   38.955049] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[   38.956341] audit: initializing netlink subsys (disabled)
+[   38.961378] audit: type=2000 audit(0.906:1): state=initialized audit_enabled=0 res=1
+[   38.973990] Registered FIQ tty driver
+[   38.978411] thermal_sys: Registered thermal governor 'fair_share'
+[   38.978550] thermal_sys: Registered thermal governor 'step_wise'
+[   38.978973] thermal_sys: Registered thermal governor 'user_space'
+[   38.979401] thermal_sys: Registered thermal governor 'power_allocator'
+[   38.983934] OF: /thermal-zones/soc-thermal/cooling-maps/map1: could not find phandle
+[   38.985078] thermal_sys: Add a cooling_device property with at least one device
+[   38.985987] thermal_sys: failed to build thermal zone soc-thermal: -2
+[   38.988347] thermal thermal_zone0: power_allocator: sustainable_power will be estimated
+[   38.989932] thermal thermal_zone1: power_allocator: sustainable_power will be estimated
+[   38.990754] thermal thermal_zone2: power_allocator: sustainable_power will be estimated
+[   38.991724] thermal thermal_zone3: power_allocator: sustainable_power will be estimated
+[   38.992570] thermal thermal_zone4: power_allocator: sustainable_power will be estimated
+[   38.993497] thermal thermal_zone5: power_allocator: sustainable_power will be estimated
+[   38.996980] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[   38.998713] ASID allocator initialised with 65536 entries
+[   39.022798] ramoops: dmesg-0	0x18000@0x0000000000110000
+[   39.023383] ramoops: dmesg-1	0x18000@0x0000000000128000
+[   39.024177] ramoops: console	0x80000@0x0000000000140000
+[   39.024658] ramoops: pmsg	0x30000@0x00000000001c0000
+[   39.029204] printk: console [ramoops-1] enabled
+[   39.029612] pstore: Registered ramoops as persistent store backend
+[   39.030229] ramoops: using 0xe0000@0x110000, ecc: 0
+[   39.416524] rockchip-pm-domain fd8d8000.power-management:power-controller: npu failed to add subdomain nputop: -22
+[   39.417538] rockchip-pm-domain fd8d8000.power-management:power-controller: failed to handle subdomain node power-domain: -22
+[   39.420637] rockchip-pm-domain: probe of fd8d8000.power-management:power-controller failed with error -22
+[   39.512762] OF: amba_device_add() failed (-19) for /dma-controller@fea10000
+[   39.514525] OF: amba_device_add() failed (-19) for /dma-controller@fea30000
+[   39.541715] OF: amba_device_add() failed (-19) for /dma-controller@fed10000
+[   39.605667] pinctrl core: failed to create debugfs directory for pinctrl
+[   39.609322] Note: Use default GPIO_TYPE_V1!
+[   39.623561] rockchip-gpio fd8a0000.gpio: probed /pinctrl/gpio@fd8a0000
+[   39.625659] Note: Use default GPIO_TYPE_V1!
+[   39.627384] rockchip-gpio fec20000.gpio: probed /pinctrl/gpio@fec20000
+[   39.629190] Note: Use default GPIO_TYPE_V1!
+[   39.630768] rockchip-gpio fec30000.gpio: probed /pinctrl/gpio@fec30000
+[   39.632625] Note: Use default GPIO_TYPE_V1!
+[   39.634261] rockchip-gpio fec40000.gpio: probed /pinctrl/gpio@fec40000
+[   39.636269] Note: Use default GPIO_TYPE_V1!
+[   39.637954] rockchip-gpio fec50000.gpio: probed /pinctrl/gpio@fec50000
+[   39.639109] rockchip-pinctrl pinctrl: probed pinctrl
+[   39.869066] fiq_debugger fiq_debugger.0: IRQ fiq not found
+[   39.869879] fiq_debugger fiq_debugger.0: IRQ wakeup not found
+[   39.870857] fiq_debugger_probe: could not install nmi irq handler
+[   39.876476] printk: console [ttyFIQ0] enabled
+[   39.881372] Registered fiq debugger ttyFIQ0
+[   39.889839] vcc5v0_sys: supplied by vcc12v_dcin
+[   39.893011] vcc5v0_usbdcin: supplied by vcc12v_dcin
+[   39.894884] vcc5v0_usb: supplied by vcc5v0_usbdcin
+[   39.907165] vcc_1v1_nldo_s3: supplied by vcc5v0_sys
+[   39.910493] vcc5v0_host: supplied by vcc5v0_usb
+[   40.035978] iommu: Default domain type: Translated 
+[   40.035978] iommu: Default domain type: Translated 
+[   40.048576] SCSI subsystem initialized
+[   40.048576] SCSI subsystem initialized
+[   40.051931] usbcore: registered new interface driver usbfs
+[   40.051931] usbcore: registered new interface driver usbfs
+[   40.053054] usbcore: registered new interface driver hub
+[   40.053054] usbcore: registered new interface driver hub
+[   40.053928] usbcore: registered new device driver usb
+[   40.053928] usbcore: registered new device driver usb
+[   40.055541] mc: Linux media interface: v0.10
+[   40.055541] mc: Linux med[   40.05ia inter616face: v0.10
+6] videodev: Linux video capture interface: v2.00
+[   40.056166] videodev: Linux video capture interface: v2.00
+[   40.057492] cec: Failed to create debugfs cec dir
+[   40.057492] cec: Failed to create debugfs cec dir
+[   40.058279] pps_core: LinuxPPS API ver. 1 registered
+[   40.058279] pps_c[   ore: L40.058709] pps_core:in SofuxtwPPare S veAPr.I  ve5.r3.6 - Copyright 2005-2007 Rodol. 1fo Giometti < rgiomegetistite@linuxre.idt>
 
-[   42.449403] ehci-pci: EHCI PCI platform driver
-[   42.450734] ehci-platform: EHCI generic platform driver
-[   42.450734] ehci-platform: EHCI generic platform driver
-[   42.453104] ohci_hcd: USB 1.1 'Open' Host Controller (OHCI) Driver
-[   42.4531[   42.453775] ohci-platform: 04] ohci_hcd: USB 1.1 'Open'OHCI generic platform driver
- Host Controller (OHCI) Driver
-[   42.453775] ohci-platform: OHCI generic platform driver
-[   42.458366] usbcore: registered new interface driver cdc_acm
-[   42[   .45842.487582]366] c udcsb_acocmre: : reUSgiB stAberstedra nctew int Control Model driver for USB merodfaceem drives r ancdc_acm
-d ISDN adapters
-[   42.458872] cdc_acm: USB Abstract Control Mod[   el dri42ve.4r 60fo42r 7]US uB sbcmore: registeredodems a new ind IntSDN erfaadceapters
- driver cdc_wdm
-[   42.460427] usbcore: registered new interface driver cdc_wdm
-[   42.462981] usbcore: registered new interface driver uas
-[   42.462981] usbcore: registered new interface driver uas
-[   42.463853] usbcore: registered new interface driver usb-storage
-[   42.463853] usbcore: registered new interface driver usb-storage
-[   42.465313] usbcore: registered new interface driver usbserial_generic
-[   42.465313] usbcore: registered new interface driver usbserial_generic
-[   42.466414] usbserial: USB Serial support registered for generic
-[   42.466414] usbserial: USB Serial support registered for gen[ eric  
-42.467290] usbcore: registered new interface driver ch341
-[   42.467290] usbcore: registered new interface driver ch341
-[   42.468686] usbserial: USB Serial support registered for ch341-uart
-[   42.468686] usbserial:[   U 42.SB S46er93ia49l ] ussubcorppe: rort registered for ch341-uaregisttered 
-new interface driver cp210x
-[   42.469349] usbcore: regist[   er42ed.4 n70ew52 int3]er ufsbserial: USB Serace iadrl ivsuer cp2pp10xor
-t registered for cp210x
-[   42.470523] usbserial: USB Serial support registered for cp210x
-[   42.472225] usbcore: registered new interface driver ftdi_sio
-[   [   42.442.47222572] 79us0] usbbcserioral: e:US regB isSetererid alnew  sinuppotertrf racege isdrtereivd er ffotdr i_FTDIsi USBo Ser
-ial Device
-[   42.472790] usbserial: USB Serial [ support   re42.gist47ered43 for F56TDI ] USusB Sebcrialor Devicee:
- registered new interface driver keyspan
-[   42.474356] usbcore: reg[   42.475671] usbserial: USB Serial supportist reredegistered for new K ieyspntan - (erwithfaoucet  dfirirmwavere)r 
-keyspan
-[   42.475671] usbserial: [   42.476803] usbserial: USB Serial support reUSgiB stSeerriedal f sor Keyupsppoan 1rt p roregt adapter
-istered for Keyspan - (without firmware)
-[   42.476803] usbserial: USB Serial support registered for Keyspan 1 port adap[   42.478715] usbseterrial: 
-USB Serial support registered for Keyspan 2 port adapter
-[   42[   42.478715] usbseri.4al: 79545] usbserial: USB SerialUSB Serial support registered for K seyspupport registeraned 2 for Keys port apadapter
-n 4 port adapter
-[   42.479545] usbserial: USB Serial support registered for Keyspan 4 port adapter
-[   42.481663] usbcore: registered new interface driver option
-[  [  42.481663] usbcore: r  egiste42red new interface driver.482 o160] uption
-sbserial: USB Serial support registered for GSM modem (1-port)
-[   42.482160] usbserial: USB Serial su[   42.483569]ppo usbrtco regre: isregistered new interface tedrreiverd  ofotir 68G58
-SM modem (1-port)
-[   42.483569] usbcore: registered new int[   42.484753] usberfacese dririvealr : oti6US85B Se8rial
- support registered for oti6858
-[   42.484753] usbserial: USB Serial support registered f[   or oti6858
-42.486042] usbcore: registered new interface driver pl2303
-[   42[   42..48604482] u67sb73] cousrebser: iaregil:stered new interface driver pl2303
- USB Serial support registered for pl2303
-[   42.486773] usbserial: USB Serial support[  regist  er42ed.488 f358]or usbco prel2: 303regi
-stered new interface driver qcserial
-[   42.488358[   ] usbcore: register42ed n.4ew89 i25nter2]fa ucesb drisever qcserial
-rial: USB Serial support registered for Qualcomm USB modem
-[   42.489252] usbserial: USB Serial [   42.4905su91] usbcore: registerped new interface driver sierra
-port registered for Qualcomm USB modem
-[   42.490591] usbcore: registered new interface driver sierra
-[   42.492209] usbserial: USB Serial support registered for Sierra USB modem
-[   42.492209] usbserial: USB Serial support registered for Sierra USB modem
-[   42.501158] usbcore: registered new interface driver usbtouchscreen
-[   42.501158] usbcore: registered new interface driver usbtouchscreen
-[   42.503423] .. rk pwm remotectl v2.0 init
-[   42.503423] .. rk pwm remotectl v2.0 init
-[   42.508113] input: febe0030.pwm as /devices/platform/febe0030.pwm/input/input0
-[   42.508113] input: febe0030.pwm as /devices/platform/febe0030.pwm/input/input0
-[   42.513446] remotectl-pwm febe0030.pwm: pwm version is less v2.0
-[   42[   42.514073] remotectl-pwm febe0030.pwm: pwm sip wakeup.513446] rem cootectl-pwmnf febig ee003rr0.pwm: porwm ver!!sion
- is less v2.0
-[   42.514073] remotectl-pwm febe0030.pwm: pwm sip wakeup config erro[   42.515866] rr!!
-emotectl-pwm febe0030.pwm: Donot support ATF Wakeup
-[   42.515866] remotectl-pwm febe0030.pwm: Donot support ATF Wakeup
-[   42.518912] i2c /dev entries driver
-[   42.518912] i2c /dev entries driver
-[   42.531836] rk860-regulator 0-0042: No cache defaults, reading back from HW
-[   42.531836] rk860-regulator 0-0042: No cache defaults, reading back from HW
-[   42.738027] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
-[   42.738027] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
-[   42.941582] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
-[   42.941582] rk3x-i2c fd880000.i2c: timeout, i[   42.pd94: 210x9200, state: ] rk1860-re
-gulator 0-0042: Failed to read 0: -110
-[   42.942192] rk860-regulator 0-0042: Fa[   il42ed.9 to re43ad52 0: 6]-110
- rk860-regulator 0-0042: Failed to allocate regmap!
-[   42.943526] rk860-regulator 0-0042: Failed to allocate regmap!
-[   42.945112] rk860-regulator: probe of 0-0042 failed with error -110
-[   42.945112] rk860-regulator: probe of 0-0042 failed with error -110
-[   42.946839] rk860-regulator 0-0043: No cache defaults, reading back from HW
-[   42.946839] rk860-regulator 0-0043: No cache defaults, reading back from HW
-[   43.151563] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
-[   43.151563] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
-[   43.354817] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
-[   43.355334] rk860-regulator 0-00[  43:  4Fail3.ed t35o 48read 017: -1] 10
-rk3x-i2c fd[ 880  000.i243c:.3 tim56eo11ut, 8]ip rk860d:-r 0x0eg0,ulat sorta 0te: -0104
-[  3: 4 F3.ai35led 53to34]  arkll860-ocate regmap!re
-gulator 0-0043: Failed to[   43.357274] rk860-regulator rea: prod 0:be -11 o0
-[   4f 30-0043 failed with error -110
-.356118] rk860-regulator 0-0043: Failed to allocate regmap!
-[   43.357274] rk860-regulator: probe of 0-0043 failed with error -110
-[   43.368223] rk860-regulator 1-0042: No cache defaults, reading back from HW
-[   43.368223] rk860-regulator 1-0042: No cache defaults, reading back from HW
-[   43.574986] rk3x-i2c fea90000.i2c: timeout, ipd: 0x00, state: 1
-[   43.574986] rk3x-i2c fea90000.i2c: timeout, ipd: 0x00, state: 1
-[   43.778370] rk3x-i2c fea90000.i2c: timeout, ipd: 0x00, state: 1
-[   43.778926] rk860-re[   4gulator 1-3.004277: Fa83iled70 t] o rk3xre-iad2c 0 f: ea-19010000.
-i2c: timeout, ipd: 0x00, state: 1
-[   43.778926][   rk860-regulator  43.1-00784201: Fa19iled]  trko 86re0-ad 0re: gu-110
-lator 1-0042: Failed to allocate regmap!
-[   43.780119] rk860-regula[   43.781429] rk860-torregu 1lato-0r: p04ro2:be F of ai1-le00d 42to f aaillleocd wiatth ee rerrgmorap!
+[   40.058709] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[   40.060399] PTP clock support registered
+[   40.060399] PTP clock support registered
+[   40.061782] EDAC MC: Ver: 3.0.0
+[   40.061782] EDAC MC: Ver: 3.0.0
+[   40.069199] arm-scmi firmware:scmi: SCMI Notifications - Core Enabled.
+[   40.069199] arm-scmi firmware:scmi: SCMI Notifications - Core Enabled.
+[   40.074393] arm-scmi firmware:scmi: SCMI Protocol v2.0 'rockchip:' Firmware version 0x0
+[   40.074393] arm-scmi firmware:scmi: SCMI Protocol v2.0 'rockchip:' Firmware version 0x0
+[   40.091052] Advanced Linux Sound Architecture Driver Initialized.
+[   40.091052] Advanced Linux Sound Architecture Driver Initialized.
+[   40.107084] Bluetooth: Core ver 2.22
+[   40.107084] Bluetooth: Core ver 2.22
+[   40.107707] NET: Registered protocol family 31
+[   [ 40.10  774007.1] NE08T:292] R Bluegetisootethre: d HCprI deotviocce aolnd c fonamneilcty io31n ma
+nager initialized
+[   40.108292] Bluetooth: HCI device and connection manager initialized
+[   40.110050] Bluetooth: HCI socket layer initialized
+[   40.110050] Bluetooth: HCI socket laye[ r initialize  d40.1
+10760] Bluetooth: L2CAP socket layer initialized
+[   40.110760] Bluetooth: L2CAP socket layer initial[  ized
+ 40.111660] Bluetooth: SCO socket layer initialized
+[   40.111660] Bluetooth: SCO socket layer initialized
+[   40.118205] rockchip-cpuinfo cpuinfo: SoC		: 0
+[   40.118205] rockc[   40.118883] rockchip-hip-cpcpuinfuio cpuinfo nfcpo:ui SnfoCo:		 S: erial	0	: 0000000000
+000000
+[   40.118883] rockchip-cpuinfo cpuinfo: Serial		: 0000000000000000
+[   40.129060] clocksource: Switched to clocksource arch_sys_counter
+[   40.129060] clocksource: Switched to clocksource arch_sys_counter
+[   41.322321] NET: Registered protocol family 2
+[   41.322321] NET: Registered protocol family 2
+[   41.325566] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[   41.325566] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[   41.340296] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[   41.340296] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 327[   4681.341650 b] TCytP esestabl, islihed nehaarsh) tab
+le entries: 32768 (order: 6, 262144 bytes, linear)
+[   41.341650] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[   41.343334] TCP bind hash table entries: 32768 (order: 7, 524288 bytes, linear)
+[   41.343334] TCP bind hash table entries: 32768 (order: 7, 524288 bytes, linear)
+[   41.355771] TCP: Hash tables configured (established 32768 bind 32768)
+[   41.355771] TCP: Hash tables configured (established 32768 bind 32768)
+[   41.359010] UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[   41.359010] UDP hash table entries: 2048 (order: 4, 65536 bytes, linea[   r)
+41.360032] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[   41.360032] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[   41.364125] NET: Registered protocol family 1
+[   41.364125] NET: Registered protocol family 1
+[   41.372024] RPC: Registered named UNIX socket transport module.
+[  [   41.3726 4147] .372RP02C: Regis4]te RrePCd : Regiudp sttreranedsp nort ammoduedle.
+ UNIX socket[  transport modu  le41..373475]
+[ R  PC:  4Re1.gi3726st47] erRPed tcpC transport module.
+: Registered udp transport mo[   41.374579dule] .RP
+[C: Reg  is 4te1.re37d tc34p 75NFSv4.1 backc] haRPnnC:el R transegpoisrtte modulree.
+d tcp transport module.
+[   41.374579] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[   41.380707] PCI: CLS 0 bytes, default 64
+[   41.380707] PCI: CLS 0 bytes, default 64
+[   41.400135] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 counters available
+[   41.400135] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 counters available
+[   41.425729] Initialise system trusted keyrings
+[   41.425729] Initialise system trusted keyrings
+[   41.429039] workingset: timestamp_bits=46 max_order=20 bucket_order=0
+[   41.429039] workingset: timestamp_bits=46 max_order=20 bucket_order=0
+[   41.448536] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[   41.448536] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[   41.454915] NFS: Registering the id_resolver key type
+[   41.454915] NFS: Registering the id_resolver key type
+[   41.455984] Key type id_resolver registered
+[   41.455[   41.456444] Ke98y 4]ty Kpeey i td_ype legaidcy_r resegolisteveredr registered
+
+[   41.456444] Key type id_legacy registered
+[   41.458466] ntfs: driver 2.1.32 [Flags: R/O].
+[   41.458466] ntfs: driver 2.1.32 [Flags: R/O].
+[   41.461497] jffs2: version 2.2. (NAND) © 2001-2006 Red Hat, Inc.
+[   41.461497] jffs2: version 2.2. (NAND) © 2001-2006 Red Hat, Inc.
+[   41.463529] fuse: init (API version 7.32)
+[   41.463529] fuse: init (API version 7.32)
+[   41.466193] SGI XFS with security attributes, no debug enabled
+[   41.466193] SGI XFS with security attributes, no debug enabled
+[   41.511679] NET: Registered protocol family 38
+[   41.511679] NET: Registered protocol family 38
+[   41.512643] Key type asymmetric registered
+[   41.512643] Key typ[ e asymmetric   41.5re13247]gi Asystmmeretriedc ke
+y parser 'x509' registered
+[   41.513247] Asymmetric key parse[   r 'x41.51457509' reg9] Bloisck lteayer SCSreI gened
+ric (bsg) driver version 0.4 loaded (major 242)
+[   41.514579] Block layer SCSI generic (bsg) driver ver[   si41.51583on 0.4 l3] ioaded (mao scheduler mq-deadline regjor 24iste2)
+red
+[   41.515833] io [   41sch.516709] io schedueduler kyleber rer mq-deagistdleredin
+e registered
+[   41.516709] io scheduler kyber registered
+[   41.524497] rockchip-csi2-dphy-hw fedc0000.csi2-dphy0-hw: csi2 dphy hw probe successfully!
+[   41.524497] rockchip-csi2-dphy-hw fedc0000.csi2-dphy0-hw: csi2 dph[   y 41.525832] rockchip-cshwi2-dphy- probe successfully!
+hw fedc8000.csi2-dphy1-hw: csi2 dphy hw probe successfully!
+[   41.525832] rockchip-csi2-dphy-hw fedc8000.csi2-dphy1-hw: csi2 dphy hw probe successfully!
+[   41.558255] /phy@fed80000: Failed to get clk index: 3 ret: -517
+[   41.558255] /phy@fed80000: Failed to get clk index: 3 ret: -517
+[   41.560931] /phy@fed90000: Failed to get clk index: 3 ret: -517
+[   41.560931] /phy@fed90000: Failed to get clk index: 3 ret: -517
+[   41.572383] pwm-backlight backlight: supply power not found, using dummy regulator
+[   41.572383] pwm-backlight backlight: supply power not found, using dummy regulator
+[   41.578792] iep: Module initialized.
+[   41.578792] iep: Module initialized.
+[   41.579557] mpp_service mpp-srv: 
+[   41.5[ 79871]   mpp41_ser.5vice79 mpp55-srv: probe 7] mpp_start
+service mpp-srv: 
+[   41.579871] mpp_service mpp-srv: probe start
+[   41.593622] mpp_vepu2 jpege-ccu: probing start
+[   41.593622] mpp_vepu2 jpege-ccu: probi[   ng start
+41.594461] mpp_vepu2 jpege-ccu: probing finish
+[   41.594461] mpp_vepu2 jpege-ccu: probing finish
+[   41.599210] mpp_rkvenc2 rkvenc-ccu: probing start
+[   41.599210] mpp[   41.599_rkv787] menc2 rkpp_rvenckvenc2 r-ccukven: proc-ccu: probibing fng startin
+ish
+[   41.599787] mpp_rkvenc2 rkvenc-ccu: probing finish
+[   41.603210] mpp_av1dec: Adding child /av1d@fdc70000
+[   41.603210] mpp_av1dec: Adding child /av1d@fdc70000
+[   41.605962] mpp_av1dec: register device av1d-master
+[   41.605962] mpp_av1dec: regi[   ster d41.6ev0664ic2] me avpp_s1d-mastervice mpp-srv: probe success
+er
+[   41.606642] mpp_service mpp-srv: probe success
+[   41.674811] Failed to create pvtm debug directory
+[   41.674811] Failed to create pvtm debug directory
+[   41.677171] rockchip-pvtm fda40000.pvtm: pvtm@0 probed
+[   41.677171] rockchip-pvtm fda40000.pvtm: pvtm@0 probed
+[   41.678435] rockchip-pvtm fda50000.pvtm: pvtm@1 probed
+[   41.678435] rockchip-pvtm fda50000.pvtm: pvtm@1 p[   41.6rob79224] rockchip-pvted
+m fda60000.pvtm: pvtm@2 probed
+[   41.679224] rockchip-pvtm fda60000.pvtm: pvtm@2 probed
+[   41.680297] rockchip-pvtm fdaf0000.pvtm: pvtm@3 probed
+[   41.680297] rockchip-pvtm fdaf0000.pvtm: pvtm@3 probed[   41.
+681288] rockchip-pvtm fdb30000.pvtm: pvtm@4 probed
+[   41.681288] rockchip-pvtm fdb30000.pvtm: pvtm@4 probed
+[   41.684682] rockchip-system-monitor rockchip-system-monitor: system monitor probe
+[   41.684682] rockchip-system-monitor rockchip-system-monitor: system monitor probe
+[   41.697680] Serial: 8250/16550 driver, 10 ports, IRQ sharing disabled
+[   41.697680] Serial: 8250/16550 driver, 10 ports, IRQ sharing disabled
+[   41.780343] rockchip-drm display-subsystem: [drm:rockchip_drm_platform_probe] *ERROR* No available vop found for display-subsystem.
+[   41.780343] rockchip-drm display-subsystem: [drm:rockchip_drm_platform_probe] *ERROR* No available vop found for display-subsystem.
+[   41.783216] no ATF memory for init
+[   41.783216] no ATF memory for init
+[   41.838371] brd: module loaded
+[   41.838371] brd: module loaded
+[   41.858814] loop: module loaded
+[   41.858814] loop: module loaded
+[   41.861243] zram: Added device: zram0
+[   41.861243] zram: Added device: zram0
+[   41.862671] lkdtm: No crash points registered, enable through debugfs
+[   41.862671] lkdtm: No crash points registered, enable through debugfs
+[   41.872605] no ATF memory for init
+[   41.872605] no ATF memory for init
+[   41.893892] tun: Universal TUN/TAP device driver, 1.6
+[   41.893892] tun: Universal TUN/TAP device driver, 1.6
+[   41.895565] CAN device driver interface
+[   41.895565] CAN device driver interface
+[   41.907724] usbcore: registered new interface driver rtl8150
+[   41.907724] usbcore: registered new [   41.908in58te0]rf uacsbcoe redr: registered new inteivrfer ractl81e dr50iv
+er r8152
+[   41.908580] usbcore: registered new interfa[ ce  41.909641] usbcore: registered new interface driver a dsirix
+ver r8152
+[   41.909641] usbcore: registered new int[   41.910618] usbcore: registered new interfaerfacece dri dver riasix
+ver ax88179_178a
+[   41.910618] usbcore: registered new i[ nterface driver   41ax.9118817859_7] u17sbcore: registered new8a interface 
+driver cdc_ether
+[   41.911857] usbcore[   41.912938] usbcore: registe: reregistd ernew inedterfac ne drivewer i netnt10er80
+face driver cdc_ether
+[   41.912938[ ] us  bc41.9ore:13 r85eg0] usbicore: registered new interfacestered n dew irinterfacever rndis drive_hr net1os080t
+
+[   41.913850] usbcore: registe[ red   ne41.915280] usbcore: registered nw ew iinntertefacerf driacver cde c_subsdret
+iver rndis_host
+[   41.915280] usbcore: registered new interf[   41.916484] usbcore: registered new interfaceace driver cdc_subset
+ driver zaurus
+[   41.916484] usbcore: register[   41.917452] usbcore: registered new interface dried nevew interfacer  dcdric_ncvem
+r zaurus
+[   41.917452] usbcore: registered new interface dr[   41.918622] usbcore: registered new iver cintedcrface _ndrcmiv
+er qmi_wwan_q
+[   41.918622] usbcore:[  registered new interface  41 d.9ri1956ve0] usbcore: registered ner w qmi_interfwwace driver qmi_wwan
+an_q
+[   41.919560] usbcore: registered new interfa[ ce  41.920687] usbcore: regis driterveedr qm ni_ewwwan i
+nterface driver cdc_mbim
+[   41.920687] usbcore: registered new interface driver cdc_mbim
+[   41.931618] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[   41.931618] ehci_hcd: USB 2.0 'Enhanced' [   41.9Ho3238st5] e Chconi-trpci:ol EHCleI PCr I platform driver
+(EHCI) Driver
+[   41.932385] ehci-pci: EHCI PCI platform driver
+[   41.933421] ehci-platform: EHCI generic platform driver
+[   41.933421] ehci-platform: EHCI generic platform driver
+[   41.935668] ohci_hcd: USB 1.1 'Open' Host Controller (OHCI) Driver
+[   41.935668] ohci_hcd: USB 1.1 'Op[ en'   41Ho.936st391] C ohconi-pltratfoolrmle: OHr CI g(OHCenI)er Dic prilatforvem rdriver
+
+[   41.936391] ohci-platform: OHCI generic platform driver
+[   41.940071] usbcore: registered new interface driver cdc_acm
+[   41.[  9405 41.94620] cdc_acm: USB Abstract Control Model d071] riusvebcorr foe: rr egiUSB modestered nmsew i anterfandce ISD driN ver adcdc_aptersacm
+
+[   41.940562] cdc_acm: USB Abstract Control Model driver for [   41.942571] uUSB sbcomorede: regimsstered new interface a drindve Ir SDcdc_wdm
+N adapters
+[   41.942571] usbcore: registered new interface driver cdc_wdm
+[   41.944524] usbcore: registered new interface driver uas
+[   41.944524] usbcore: registered new interface driver uas
+[   41.945388] usbcore: registered new interface driver usb-storage
+[   41.945388] usbcore: registered new interface driver usb-storage
+[   41.946592] usbcore: registered new interface driver usbserial_generic
+[   41.946592] usbcore: registered new interface driver usbserial_ge[   neric
+41.947714] usbserial: USB Serial support registered for generic
+[   41.947714] usbserial: USB Serial support registered for g[   41.948829] uensbcoreer: reic
+gistered new interface driver ch341
+[   [   41.9496341.948829]9] usb userial: sbcoUSB Sere: rial sregistereduppo new rt registeredin forte ch341rfac-uarte driver
+ ch341
+[   41.949639] usbserial: USB Serial suppor[   t 41.9re5109gister5] uedsbcore for c: reh341-uagistered new interfacert
+ driver cp210x
+[   41.951095] usbcore: regist[   41.952226] usbserial: USB Serial suered npporew intet rerface gisterdred foriv cp210er cx
+p210x
+[   41.952226] usbserial: USB Serial support [ regis  41.9tered for53395] usb cp2core10x
+: registered new interface driver ftdi_sio
+[   41.953395] usbcore: [   reg41.9is54438]tered ne usbw serialinterf: USace driver ftB Serial support registered for FTDIdi_sio
+ USB Serial Device
+[   41.954438] usbserial: USB Ser[   41.955756] usbcoreia: registered new interface driver keyspan
+l support registered for FT[ DI  41.956 USB Serial Device
+[515]   4 usb1.95serial: US57B Se56rial s] uppousrt registered for Keyspban - (without firmware)
+core: registered new interface driver keyspan
+[   41.956515] usbserial: USB Serial support[  reg  41iste.95834red for K2] usbeyspan seri- al: USB (without firmSerial sware)
+upport registered for Keyspan 1 port adapter
+[   41.9583[   4142.959] usbser621] uial: USB Serial support regissbseritereal: USB Serial support registd for Keyered fspan 1 por Kort adapteyspan 2 port adapter
+er
+[   41.959621] usbserial: USB Serial support registered for Keyspan 2 port adapter
+[   41.961816] usbserial: USB Serial support registered for Keyspan 4 port adapter
+[   41.961816] usbserial: USB Serial sup[   41.962603] usbcopore: registered new interface drirtver option
+ registered for Keyspan 4 [ port adapter
+[    41.9 463432] usbserial: USB Serial s1.upport registe96red for GSM mo26dem (1-port)
+03] usbcore: registered new interface driver option
+[   41.963432] usbserial: USB Serial sup[   41.965082] usbcore: report registered for GSM mgistered new interodemface driver oti6858
+ (1-port)
+[   41.965[   082] usb41.965918]core: registered new interface driver oti6858
+ usbserial: USB Serial support registered for oti6858
+[   41.965918] usbserial: USB Serial[  sup  41po.96716rt1] usbco re: registered new irenterfgistereace d for odrti6858iver
+ pl2303
+[   41.967161] usbcore: registered new interfa[   41.9ce68592] d usbriserialve: USB r Serialpl support2303
+ registered for pl2303
+[   41.968592] usbserial: USB S[ erial  41 sup.96956port re7] ugisbcore: registered new intsterederface for pl23 driver 03
+qcserial
+[   41.969567] us[   41.970644] usbserial: USB Serialbcore: reg sisteupporert rd new egisinterftereace drivd foer qcserialr Qu
+alcomm USB modem
+[   41.970644] usbserial: USB Serial support registered for Qualco[   41.9mm U72479]SB mo usbdecore: m
+registered new interface driver sierra
+[   41.972[   4471.973281] usbserial:9] u USB Ssberiacore: regl support registered for Sierra USB modem
+istered new interface driver sierra
+[   41.973281] usbserial: USB Serial support registered for Sierra USB modem
+[   41.981660] usbcore: registered new interface driver usbtouchscreen
+[   41.981660] usbcore: registered new interface driver usbtouchscreen
+[   41.983933] .. rk pwm remotectl v2.0 init
+[   41.983933] .. rk pwm remotectl v2.0 init
+[   41.988826] input: febe0030.pwm as /devices/platform/febe0030.pwm/input/input0
+[   41.988826] input: febe0030.pwm as /devices/platform/febe0030.pwm/input/input0
+[   41.994354] remotectl-pwm febe0030.pwm: pwm version is less v2.0
+[   41.995025] remotectl-pwm febe00[ 30.pwm: pwm sip w  41.9ak94eu354] rp emconfigot errorec!!tl-pwm febe0030
+.pwm: pwm version is less v2[   .0
+41.996024] remotect[   l-pw41m .9fe95be02005]30 r.pemwmot: ecDonot tlsu-pppwmort ATF Wakeup
+ febe0030.pwm: pwm sip wakeup config error!!
+[   41.996024] remotectl-pwm febe0030.pwm: Donot support ATF Wakeup
+[   41.999710] i2c /dev entries driver
+[   41.999710] i2c /dev entries driver
+[   42.011945] rk860-regulator 0-0042: No cache defaults, reading back from HW
+[   42.011945] rk860-regulator 0-0042: No cache defaults, reading back from HW
+[   42.221295] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
+[   42.221295] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
+[   42.424656] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
+[   42.424656[   42.425276] rk] rk3860-x-rei2c gufdla88to00r 000-.i002c42: Failed to: tim reoeautd 0:, ipd: 0x00, state: 1
  -110
-[   43.781429] rk860-regulator: probe of 1-0042 failed with error -110
-[   43.994873] rk3x-i2c fec80000.i2c: timeout, ipd: 0x00, state: 2
-[   43.994873] rk3x-i2c fec80000.i2[   43.c: 99timeout, ipd: 0x00, stat5698] rtc-e: 2hym8
-563 6-0051: could not init device, -110
-[   43.995698] rtc-hym8563 6-0051: could not init device, -110
-[   43.998918] rtc-hym8563: probe of 6-0051 failed with error -110
-[   43.998918] rtc-hym8563: probe of 6-0051 failed with error -110
-[   44.010167] rockchip-mipi-csi2-hw fdd10000.mipi0-csi2-hw: enter mipi csi2 hw probe!
-[   44.010167] rockchip-mipi-csi2-hw fdd10000.mipi0-csi2-hw: enter mipi csi2 hw probe!
-[   44.011881] rockchip-mipi-csi2-hw fdd10000.mipi0-csi2-hw: probe success, v4l2_dev:mipi0-csi2-hw!
-[   44.011881] rockchip-mipi-csi2-hw fdd10[   44.000.m0129ipi0-csi2-hw: probe 93] surockccess,ch vip-m4l2_deipv:i-micspi0-i2cs-hi2w -hfdd2w!00
-00.mipi1-csi2-hw: enter mipi csi2 hw probe!
-[   44.012993] rockchip-mipi-csi2-hw fdd20000.mipi1-csi2-hw: enter mipi csi2 hw probe!
-[   44.015043] rockchip-mipi-csi2-hw fdd20000.mipi1-csi2-hw: probe success, v4l2_dev:mipi1-csi2-hw!
-[   44.015043] rockchip-mipi-csi2-[   44.0159hw fdd20000.mipi1-csi37] ro2-ckhwchip: prob-me success, v4l2_dev:mipipi1-csi2-hw!
-i-csi2-hw fdd30000.mipi2-csi2-hw: enter mipi csi2 hw probe!
-[   44.015937] rockchip-mipi-csi2-hw fdd30000.mipi2-csi2-hw: enter mipi csi2 hw probe!
-[   44.018160] rockchip-mipi-csi2-hw fdd30000.mipi2-csi2-hw: probe success, v4l2_dev:mipi2-csi2-hw!
-[   44.018160] rockchip-mipi-csi2-hw fdd30000.mipi2-csi2-hw: [   44.019166] rockchip-mprobe ipi-succcsess,i2 v-h4l2_w defdv:d40000.mipi3-csi2-hw: enter mipi csi2 hw probe!
-mipi2-csi2-hw!
-[   44.019166] rockchip-mipi-csi2-hw fdd40000.mipi3-csi2-hw: enter mipi csi2 hw probe!
-[   44.020829] rockchip-mipi-csi2-hw fdd40000.mipi3-csi2-hw: probe success, v4l2_dev:mipi3-csi2-hw!
-[   44.020829] rockchip-mipi-csi2-hw fdd40000.mipi3-csi2-hw: probe succes[   s, v44.04l2_dev:22mi245] rockchip-mipi-csi2-hpiw 3-fdd5cs00i2-h00w!
-.mipi4-csi2-hw: enter mipi csi2 hw probe!
-[   44.022245] rockchip-mipi-csi2-hw fdd50000.mipi4-csi2-hw: enter mipi csi2 hw probe[   44.02!
-3760] rockchip-mipi-csi2-hw fdd50000.mipi4-csi2-hw: probe success, v4l2_dev:mipi4-csi2-hw!
-[   44.023760] rockchip-mipi-csi2-hw fdd50000.mi[pi4-   44.cs02i251-h02w: p] rorockbechip s-mucipi-cecsssi2, -hv4l2w _dfdd60000.mipi5-cevsi:m2-hwip: i4en-cter misipi2- csihw2 !hw
- probe!
-[   44.025102] rockchip-mipi-csi2-hw fdd60000.mipi5-csi2-hw: enter mipi csi2 hw probe!
-[   44.026850] rockchip-mipi-csi2-hw fdd60000.mipi5-csi2-hw: probe success, v4l2_dev:mipi5-csi2-hw!
-[   44.026850] rockchip-mipi-csi2-hw fdd60000.mipi5-csi2-hw: probe success, v4l2_dev:mipi5-csi2-hw!
-[   44.036178] usbcore: registered new interface driver uvcvideo
-[ [   44.03 6682] USB Video Class dri 44.036178] usbcore: registever red new interface driver uvcvideo
-(1.1.1)
-[   44.036682] USB Video Class driver (1.1.1)
-[   44.044672] usbcore: registered new interface driver bfusb
-[   44.044672] usbcore: registere[   4d new interface d4.045355] usribcorvee: regr istered new interface bfdrusivb
-er btusb
-[   44.045355] usbcore: registered new interface driver btusb
-[   44.053123] cpu cpu0: bin=0
-[   44.053123] cpu cpu0: bin=0
-[   44.054932] cpu cpu0: leakage=0
-[   44.054932] cpu cpu0: leakage=0
-[   44.058409] cpu cpu0: soc version=0, speed=0
-[   44.058409] cpu cpu0: soc version=0, speed=0
-[   44.059505] Failed to initialize dvfs info cpu0
-[   44.059505] Failed to initialize dvfs info cpu0
-[   44.063302] failed to register cpuidle driver
-[   44.063302] failed to register cpuidle driver
-[   44.066162] sdhci: Secure Digital Host Controller Interface driver
-[   44.0661[   44.066731] 62sdhci: Copyright(c) Pierre Ossman
-] sdhci: Secure Digital Host Control[   l44.067524] Synopsys Designware Multimedia Card Interer Interfafacece drive Dr
-[  ri 4ve4.06r
-6731] sdhci: Copyright(c) Pierre Ossman
-[   44.067524] Synopsys Designware Multimedia Card Interface Driver
-[   44.071870] sdhci-pltfm: SDHCI platform and OF driver helper
-[   44.071870] sdhci-pltfm: SDHCI platform and OF driver helper
-[   44.083904] arm-scmi firmware:scmi: Failed. SCMI protocol 17 not active.
-[   44.085511] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
-[   44.085595] sdhci-dwcmshc fe2e0000.mmc: Disabling HS200/HS400, frequency too low (52000000)
-[   44.083904] arm-scmi firmware:scmi: Failed. SCMI protocol 17 not active.
-[   44.085511] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
-[   44.085595] sdhci-dwcmshc fe2e0000.mmc: Disabling HS200/HS400, frequency too low (52000000)
-[   44.090146] cryptodev: driver 1.12 loaded.
-[   44.091143] hid: raw HID events driver (C) Jiri Kosina
-[   44.093588] usbcore: registered new interface driver usbhid
-[   44.094060] usbhid: USB HID core driver
-[   44.090146] cryptodev: driver 1.12 loaded.
-[   44.091143] hid: raw HID events driver (C) Jiri Kosina
-[   44.093588] usbcore: registered new interface driver usbhid
-[   44.094060] usbhid: USB HID core driver
-[   44.107548] optee: probing for conduit method.
-[   44.107548] optee: probing for conduit method.
-[   44.109284] optee: revision 4.10 (c8e4e1488f1297d9)
-[   [   44.122570] optee: initialized driver
-44.109284] optee: revision 4.10 (c8e4e1488f1297d9)
-[   44.122570] optee: initialized driver
-[   44.124744] mmc0: SDHCI controller on fe2e0000.mmc [fe2e0000.mmc] using ADMA
-[   44.124744] mmc0: SDHCI controller on fe2e0000.mmc [fe2e0000.mmc] using ADMA
-[   44.138900] usbcore: registered new interface driver snd-usb-audio
-[   44.138900] usbcore: registered new interface driver snd-usb-audio
-[   44.150279] clk_i2s0_8ch_tx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
-[   44.150279] clk_i2s0_8ch_tx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
-[   44.151652] clk_i2s0_8ch_rx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
-[   44.15165[   44.152741] clk_i2] c2slk0__i8c2sh_tx_f0_ra8cc p_h_rxra_fratec (2p_ra40te00(240000) is low than rat00e(0012280)8000)*20, use integer or half-div
- is low than rate(1228[ 80  44.154010] cl0k_i2s0_8ch_rx_frac p_rate(24000000) is 0)*20, uselo intw egther or half-andiv
-[   rat 44.e(15271241] clk_2880i2s0_8ch_t00x_)*frac p_r20at, e(24us000000e intege) r oris low h thaaln rate(1f-22di88v00
-0)*20, use integer or half-div
-[   44.154010] clk_i2s0_8ch_rx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
-[   44.164923] mmc0: unspecified timeout for CMD6 - use generic
-[   44.164923] mmc0: unspecified timeout for CMD6 - use generic
-[   44.167151] mmc0: unspecified timeout for CMD6 - use generic
-[   44.167151] mmc0: unspecified timeout for CMD6 - use generic
-[   44.168981] mmc0: unspecified timeout for CMD6 - use generic
-[   44.168981] mmc0: unspecified timeout for CMD6 - use generic
-[   44.170816] mmc0: unspecified timeout for CMD6 - use generic
-[   44.170816] mmc0: unspecified timeout for CMD6 - use generic
-[   44.173993] mmc0: Host Software Queue enabled
-[   44.173993] mmc0: Host Software Queue enabled
-[   44.175369] mmc0: new high speed MMC card at address 0001
-[   44.175369] mmc0: new high speed MMC card at address 0001
-[   44.181459] mmcblk0: mmc0:0001 QEMU! 8.00 GiB 
-[   44.181459] mmcblk0: mmc0:0001 QEMU! 8.00 GiB 
-[   44.182713] mmcblk0rpmb: mmc0:0001 QEMU! partition 3 2.00 MiB, chardev (236:0)
-[   44.182713] mmcblk0rpmb: mmc0:0001 QEMU! partition 3 2.00 MiB, chardev (236:0)
-[   44.213045]  mmcblk0: p1 p2 p3 p4 p5 p6 p7
-[   44.213045]  mmcblk0: p1 p2 p3 p4 p5 p6 p7
-[   44.364619] rk3x-i2c fec90000.i2c: timeout, ipd: 0x00, state: 1
-[   44.364619] rk3x-i2c fec90000.i2c: t[   44.36imeout, ipd:54 0x061] 0, ESstate:8323 1 7-0011: i
-2c recv Failed
-[   44.365461] ES8323 7-0011: i2c recv Failed
-[   44.366631] ES8323: probe of 7-0011 failed with error -110
-[   44.366631] ES8323: probe of 7-0011 failed with error -110
-[   44.443599] xt_time: kernel timezone is -0000
-[   44.443599] xt_time: kernel timezone is -0000
-[   44.445504] IPVS: Registered protocols ()
-[   44.445504] IPVS: Registered protocols[   44.4 ()46
-152] IPVS: Connection hash table configured (size=4096, memory=32Kbytes)
-[   44.446152] IPVS: Connection hash table configured (size=4096, memory=32Kbytes)
-[   44.450046] IPVS: ipvs loaded.
-[   44.450046] IPVS: ipvs loaded.
-[   44.450692] IPVS: [rr] scheduler registered.
-[   44.450692] IPVS: [rr] scheduler registered.
-[   44.462940] ipt_CLUSTERIP: ClusterIP Version 0.8 loaded successfully
-[   44.462940] ipt_CLUSTERIP: ClusterIP Version 0.8 loaded successfully
-[   44.466176] Initializing XFRM netlink socket
-[   44.466176] Initializing XFRM netlink socket
-[   44.469992] NET: Registered protocol family 10
-[   44.469992] NET: Registered protocol family 10
-[   44.484932] Segment Routing with IPv6
-[   44.484932] Segment Routing with IPv6
-[   44.491632] NET: Registered protocol family 17
-[   44.491632] NET: Registered pr[   44o.492toco58l fa7]mily N 1ET: 7Regi
-stered protocol family 15
-[   44.492587] NET: Registered protocol family 15
-[   44.494272] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
-[   44.495360] can: controller area network core
-[   44.494272] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
-[   44.[   495344.46096] 621]ca NETn::  contrReolgiler area netwstorerk edcore p
-rotocol family 29
-[ [   44. 497547] can: raw 44.4966 p21ro] toNET: Regcoisltere
-d protocol family 29
-[   44.497547] can: raw protocol
-[   44.499104] can: broadcast manager protocol
-[   44.499104] can: broadcast manager protocol
-[   44.499798] can: netlink gateway - max_hops=1
-[   44.499798] can: netlink gateway - max_hops=1
-[   44.501962] Bluetooth: RFCOMM socket layer initialized
-[   44.502488] Bluetooth: RFCOMM ver 1.11
-[   44.502839] Bluetooth: HIDP (Human Interface Emulation) ver 1.2
-[   44.503423] Bluetooth: HIDP socket layer initialized
-[ [   44.505149  ] [BT_44RFKI.501962] Bluetooth: RFCOMMLL s]:oc Entkeer rt fklayeill_rkr _iinniitiatlized
-[ 
-  44.502488] Bluetooth: RFCOMM [   ver 1.4411.50626
-[   49] [WL4.AN50_R2839] FKILL]Bl: Enuetetor rfotkill_wh:la Hn_inIDit
-P (Human Interface Emulation) ver 1.2
-[   44.503423] Bluetooth: HIDP socket layer initialized
-[   44.505149] [BT_RFKILL]: Enter rfkill_rk_init
-[   44.506269] [WLAN_RFKILL]: Enter rfkill_wlan_init
-[   44.509516] [WLAN_RFKILL]: Enter rfkill_wlan_probe
-[   44.509516] [WLAN_RFKILL]: Enter rfkill_[wlan_probe
-   44.510315] [WLAN_RFKILL]: can't find rockchip,grf property
-[   44.510315] [WLAN_RFKILL][   44.511321] [WLAN_RFKIL: can't L]: fiwlnd roanck_platdata_parchseip,g_drft: w pifroi_pertchip_tyype 
-= ap6275p
-[   44.511321] [WLAN_RFKILL][ : wlan  _p44.512latd48at0]a_ [paWLrsANe__Rdt: wiFKfi_cILL]hi: p_wltype =an a_pp6la27td5p
-ata_parse_dt: enable wifi power control.
-[   44.512480][   44.513784] [WL [WLAANN__RFKRFKIILLLL]]:: wl wan_platdata_palarse_dt: wifi power controled by gpio.
-n_platdata_parse_dt: enable wifi power control.
-[   44.513784] [WLAN_RFKILL]: wlan_platdata_parse_dt: wifi power controled [   44.515430] [WLAN_RFKILL]: bywlan g_platdapio.
-ta_parse_dt: WIFI,host_wake_irq = 10, flags = 0.
-[   44.515430] [WL[ AN_R  44.516454] [FKWLANILL]: _RwlFKan_platdata_parILL]: wlan_platdse_dt: WIFI,hata_parse_dt: The reosf_t_wiwafike_c_ilkrq n =o t found !
-10, flags = 0.
-[   44.516454] [WLAN_RFKILL[   44.518076]: w] la[WLAn_N_RFplatdata_parseKILL]:_dt: r Tfkheil rl_ef_wifwli_ancl_prok benot : foinunitd ! g
-pio
-[   44.518076] [WLAN_RFKILL]: rfkill_wlan_probe: init gpio
-[   44.519530] [WLAN_RFKILL]: rfkill_set_wifi_bt_power: 1
-[   44.51[   44.520217953] [W0]LAN_ [RFKIWLAN_RLLFKIL]:L]: rfkill_set_wifi_bt_power: 1
- Exit rfkill_wlan_probe
-[   44.520217] [WLAN_RFKILL]: Exit rfkill_wlan_probe
-[   44.522910] Key type dns_resolver registered
-[   44.522910] Key type dns_resolver registered
-[   44.532528] Loading compiled-in X.509 certificates
-[   44.532710] vendor storage:20190527 ret = 0
-[   44.532528] Loading compiled-in X.509 certificates
-[   44.532710] vendor storage:20190527 ret = 0
-[   44.546687] pstore: Using crash dump compression: deflate
-[   44.546687] pstore: Using crash dump compression: deflate
-[   44.553745] ima: No TPM chip found, activating TPM-bypass!
-[   44.553745] ima: No TPM chip found, activating TPM-bypass!
-[   44.554839] ima: Allocated hash algorithm: sha256
-[   44.554839] ima: Allocated hash algorithm: sha256
-[   44.560821] ima: No architecture policies found
-[   44.560821] ima: No architecture policies found
-[   44.565895] rga_iommu: rga_iommu_bind, binding map scheduler failed!
-[   44.56654[ 2] rga  : rg44.565a 895] rgaio_iommumm: rgu a_biiommnd faiu_led!bi
-nd, binding map scheduler failed!
-[   44.566542] rga: rga iommu bind failed!
-[   44.571542] boost_debug_init: failed to lookup clk dentry
-[   44.571542] boost_debug_init: failed to lookup clk dentry
-[   44.610280] UBI error: cannot create "ubi" debugfs directory, error -1
-[   44.610280] UBI error: cannot create "ubi" debugfs directory, error -1
-[   44.617016] UBI error: cannot initialize UBI, error -1
-[   44.617016] UBI error: cannot initialize UBI, error -1
-[   44.624436] cfg80211: Loading compiled-in X.509 certificates for regulatory database
-[   44.624436] cfg80211: Loading compiled-in X.509 certificates for regulatory database
-[   44.647069] cfg80211: Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
-[   44.647069] cfg80211: Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
-[   44.649165] cfg80211: Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
-[   44.649165] cfg80211: Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
-[   44.650533] clk: Disabling unused clocks
-[   44.650533] clk: Disabling unused clocks
-[   44.654260] platform regulatory.0: Direct firmware load for regulatory.db failed with error -2
-[   44.655996] cfg80211: failed to load regulatory.db
-[   44.654260] platform regulatory.0: Direct firmware load for regulatory.db failed with error -2
-[   44.655996] cfg80211: failed to load regulatory.db
-[   44.662894] rockchip-pm rockchip-suspend: not set pwm-regulator-config
-[   44.662894] rockchip-pm rockchip-suspend: not set pwm-regulator-config
-[   44.666434] rockchip-suspend not set sleep-mode-config for mem-lite
-[   44.66[   6444.63467038] rockchip-suspen] d ronockchipt set -wakeup-config for mem-lite
-suspend not set sleep-mode-config for mem-lite
-[   44.667038] rockchi[   44.6684p-12su] rockchip-suspend not set sleep-spend not set mowade-ckeonfig for mem-ultra
-up-config for mem-lite
-[   44.66937[   8]44.6 r68oc41kchi2]p- rsuspocend kchip-not sesut spwakeenup-cd onnot set sleep-mode-confifig g fofor r mem-ultra
-mem-ultra
-[   44.669378] rockchip-suspend not set wakeup-config for mem-ultra
-[   44.675695] I : [File] : drivers/gpu/arm/mali400/mali/linux/mali_kernel_linux.c; [Line] : 406; [Func] : mali_module_init(); svn_rev_string_from_arm of this mali_ko is '', rk_ko_ver is '5', built at '16:18:10', on 'Dec 24 2026'.
-[   44.675695] I : [File] : drivers/gpu/arm/mali400/mali/linux/mali_kernel_linux.c; [Line] : 406; [Func] : mali_module_init(); svn_rev_string_from_arm of this mali_ko is '', rk_ko_ver is '5', built at '16:18:10', on 'Dec 24 2026'.
-[   44.680526] Mali: 
-[   44.680598] Mali device driver loaded
-[   44.680526] Mali: 
-[   44.680598] Mali device driver loaded
-[   44.690226] ALSA device list:
-[   44.690698]   No soundcards found[.
-   44.690226] ALSA device list:
-[   44.690698]   No soundcards found.
-[   44.824135] EXT4-fs (mmcblk0p4): mounted filesystem with ordered data mode. Opts: (null)
-[   44.824135] EXT4-fs (mmcblk0p4): mounted filesystem with ordered data mode. Opts:[  (null)
-  44.826540] VFS: Mounted root (ext4 filesystem) on device 179:4.
-[   44.826540] VFS: Mounted root (ext4 filesystem) on device 179:4.
-[   44.834072] devtmpfs: mounted
-[   44.834072] devtmpfs: mounted
-[   44.839277] integrity: Unable to open file: /etc/keys/x509_ima.der (-2)
-[   44.916761] Freeing unused kernel memor[   44.839277] integrity: 7y: U23nable 2K
-to open file: /etc/keys/x509_ima.der (-2)
-[   44.916761] Freeing unused kernel memory: 7232K
-[   44.943041] Run /sbin/init as init process
-[   44.943041] Run /sbin/init as init process
-[   50.678499] systemd[1]: Failed to find module 'autofs4'
-[   50.678499] systemd[1]: Failed to find module 'autofs4'
-[   51.022334] systemd[1]: systemd v255-58.oe2403 running in system mode (+PAM +AUDIT +SELINUX -APPARMOR +IMA -SMACK +SECCOMP +GCRYPT +GNUTLS -OPENSSL +ACL +BLKID -CURL -ELFUTILS -FIDO2 +IDN2 -IDN -IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT -QRENCODE -TPM2 +BZIP2 +LZ4 +XZ +ZLIB -ZSTD -BPF_FRAMEWORK +XKBCOMMON +UTMP +SYSVINIT default-hierarchy=legacy)
-[   51.022334] systemd[1]: systemd v255-58.oe2403 running in system mode (+PAM +AUDIT +SELINUX -APPARMOR +IMA -SMACK +SECCOMP +GCRYPT +[   51.027065] systemGNUd[1]:TLS -OPENSSL +ACL +BLKID -CURL -ELFUTILS -FIDO2 +IDN2 -IDN -IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT -QRENCODE -TPM2 +BZIP2 +LZ4 +XZ +ZLIB -ZSTD -BPF_FRAMEWORK +XKBCOMMON +UTMP +SYSVINIT default-hierarchy=legacy)
- Detected architecture arm64.
-[   51.027065] systemd[1]: Detected architecture arm64.
+[   42.425276] rk860-regulator 0[   42.426555] -0042: Frk86ai0-leregulator 0-0042: Failedd  ttoo alloca rteead  r0:eg -ma11p!
+0
+[   42.426555] rk860-regulator 0-0042: Failed to allocate regmap!
+[   42.428009] rk860-regulator: probe of 0-0042 failed with error -110
+[   42.428009] rk860-regulator: probe of 0-0042 failed with error -110
+[   42.429744] rk860-regulator 0-0043: No cache defaults, reading back from HW
+[   42.429744] rk860-regulator 0-0043: No cache defaults, reading back from HW
+[   42.635008] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
+[   42.635008] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
+[   42.838129] rk3x-i2c fd880000.i2c: timeout, ipd: 0x00, state: 1
+[[    4  2.838672] rk860-regulator 0-0043: Failed to 42read 0: .838129] rk3-110
+x-i2c fd880[ 000.  42i2c:.839 tim395] reout, ipk860-rd: 0x00,egulator 0-0043: s Failed tota allteocate : 1
+regm[   42.83ap!8672]
+ rk860-regulator 0-0043:[  F  42.840aile549] drk860-regulator: probe of 0-0043 failed wit toh error -110
+ read 0: -110
+[   42.839395] rk860-regulator 0-0043: Failed to allocate regmap!
+[   42.840549] rk860-regulator: probe of 0-0043 failed with error -110
+[   42.851293] rk860-regulator 1-0042: No cache defaults, reading back from HW
+[   42.851293] rk860-regulator 1-0042: No cache defaults, reading back from HW
+[   43.058044] rk3x-i2c fea90000.i2c: timeout, ipd: 0x00, state: 1
+[   43.058044] rk3x-i2c fea90000.i2c: timeout, ipd: 0x00, state: 1
+[   43.261612] rk3x-i2c fea90000.i2c: timeout, ipd: 0x00, state: 1
+[   43.2[   43.626211697] 12rk] 86rk0-re3xgulato-i2cr  f1-00ea4290: Fa000iled to read.i 02c: : -1ti10
+meout, ipd: 0x00, sta[   43.263165] rk86te: 0-1regu
+[lator   1-00 43.422621: 97Fail] ed trko allo86cate r0-reegmap!gula
+tor 1-0042: Failed to read 0: -110[   43.264
+[  234] 4 r3.k8266031-regul65ator] : rkprobe 86of0- 1re-0gu042 lafatoiledr  with 1-erro00r -11042: 
+Failed to allocate regmap!
+[   43.264234] rk860-regulator: probe of 1-0042 failed with error -110
+[   43.481295] rk3x-i2c fec80000.i2c: timeout, ipd: 0x00, state: 2
+[   43.481295] rk3x-i2c fec80000.i2c: timeout, ipd: [   430x.400, st82ate:11 25]
+ rtc-hym8563 6-0051: could not init device, -110
+[   43.482115] rtc-hym8563 6-0051: could not init device, -110
+[   43.485196] rtc-hym8563: probe of 6-0051 failed with error -110
+[   43.485196] rtc-hym8563: probe of 6-0051 failed with error -110
+[   43.495944] rockchip-mipi-csi2-hw fdd10000.mipi0-csi2-hw: enter mipi csi2 hw probe!
+[   43.495944] rockchip-mipi-csi2-hw fdd10000.mipi0-csi2-hw: enter mipi csi2 hw probe!
+[   43.497665] rockchip-mipi-csi2-hw fdd10000.mipi0-csi2-hw: probe success, v4l2_dev:mipi0-csi2-hw!
+[   43.497665] rockchip-mipi-csi2-hw fdd10000.mipi0-cs[ i2-hw: probe suc  43ce.49880ss0] r, v4ocl2kc_dhip-evmipi:m-cipsii02--chwsi fdd2-20hw00!0.mi
+pi1-csi2-hw: enter mipi csi2 hw probe!
+[   43.498800] rockchip-mipi-csi2-hw fdd20000.mipi1-csi2-hw: enter mipi csi2 hw probe!
+[   43.500603] rockchip-mipi-csi2-hw fdd20000.mipi1-csi2-hw: probe success, v4l2_dev:mipi1-csi2-hw!
+[   43.500603] rockchip-mipi-csi2-hw fdd20000.mipi1[   43.501724] rockchip-mipi-csi2-hw fdd30000.mipi2-csi2-hw: enter mipi csi2 h-csiw probe!2-hw: 
+probe success, v4l2_dev:mipi1-csi2-hw!
+[   43.501724] rockchip-mipi-csi2-hw fdd30000.mipi2-csi2-hw: ent[ er m  43.503219] ripi csiockc2 hwhip-mipi-csi2-hw fdd pro30be!
+000.mipi2-csi2-hw: probe success, v4l2_dev:mipi2-csi2-hw!
+[   43.503219] rockchip-mipi-csi2-hw fdd30000.mipi2-csi2-hw: [   43.50469probe success, v9]4l2_dev:mi rockcpihip-mipi-csi2-hw fdd2-40csi2000.mi-hpi3-w!
+csi2-hw: enter mipi csi2 hw probe!
+[   43.504699] rockchip-mipi-csi2-hw fdd40000.mipi3-csi2-hw: enter mipi csi2 hw probe![   
+43.506352] rockchip-mipi-csi2-hw fdd40000.mipi3-csi2-hw: probe success, v4l2_dev:mipi3-csi2-hw!
+[   43.506352] rockchip-mipi-csi2-hw fdd40000.mipi3[   43.507438] rockchip-m-csipi-i2-hcsi2w:-hw fd pd50000ro.mipbei4-c ssi2-uchwce: ssenter , mipiv4 csil22 hw_d proevbe:m!ip
+i3-csi2-hw!
+[   43.507438] rockchip-mipi-csi2-hw fdd50000.mipi4-csi2-hw: enter mipi csi2 [   hw probe!
+43.509096] rockchip-mipi-csi2-hw fdd50000.mipi4-csi2-hw: probe success, v4l2_dev:mipi4-csi2-hw!
+[   43.509096] rockchip-mipi-csi[   432-hw.5 fdd50010179]00.m ripi4oc-ckcsihi2-p-mipihw-c: sipr2-obhw fdd60000.mipi5-csi2-hw: ee snuccess, v4l2_detev:mipir mip4-csi2i -hw!
+csi2 hw probe!
+[   43.510179] rockchip-mipi-csi2-hw fdd60000.mipi5-csi2-hw: enter mipi csi2 hw probe!
+[   43.512265] rockchip-mipi-csi2-hw fdd60000.mipi5-csi2-hw: probe success, v4l2_dev:mipi5-csi2-hw!
+[   43.512265] rockchip-mipi-csi2-hw fdd60000.mipi5-csi2-hw: probe success, v4l2_dev:mipi5-csi2-hw!
+[   43.521108] usbcore: registered new interface driver uvcvideo
+[   43.5216[   04] USB 43.5Vide21o Cl108]ass  udriver (1.1.1)sbcore: regi
+stered new interface driver uvcvideo
+[   43.521604] USB Video Class driver (1.1.1)
+[   43.530299] usbcore: registered new interface driver bfusb
+[   43.530299] usbcore: registered new interface driver bfusb
+[   43.531661] usbcore: registered new interface driver btusb
+[   43.531661] usbcore: registered new interface driver btusb
+[   43.538927] cpu cpu0: bin=0
+[   43.538927] cpu cpu0: bin=0
+[   43.540601] cpu cpu0: leakage=0
+[   43.540601] cpu cpu0: leakage=0
+[   43.546004] cpu cpu0: soc version=0, speed=0
+[   43.546004] cpu cpu0: soc version=0, speed=0
+[   43.547096] Failed to initialize dvfs info cpu0
+[   43.547096] Failed to initialize dvfs info cpu0
+[   43.551322] failed to register cpuidle driver
+[   43.551322] failed to register cpuidle driver
+[   43.554058] sdhci: Secure Digital Host Controller Interface driver
+[   43.554058] s[   43.55dhci: Secure4854] sdhci D: Copyigital Horight(c) Pierre Osst Consmantroller I
+nterface driver
+[  [    43.554854] sdhci: Copyr43.5ig55ht789] Syn(copsys Designware Multimedia Card Interface Driver
+) Pierre Ossman
+[   43.555789] Synopsys Designware Multimedia Card Interface Driver
+[   43.559487] sdhci-pltfm: SDHCI platform and OF driver helper
+[   43.559487] sdhci-pltfm: SDHCI platform and OF driver helper
+[   43.570183] arm-scmi firmware:scmi: Failed. SCMI protocol 17 not active.
+[   43.571636] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
+[   43.570183] arm-scmi firmware:scmi: Failed. SCMI protocol 17 not active.
+[   43.571636] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
+[   43.574955] sdhci-dwcmshc fe2e0000.mmc: Disabling HS200/HS400, frequency too low (52000000)
+[   43.574955] sdhci-dwcmshc fe2e0000.mmc: Disabling HS200/HS400, frequency too low (52000000)
+[   43.577369] cryptodev: driver 1.12 loaded.
+[   43.577369] cryptodev: driver 1.12 loaded.
+[   43.578839] hid: raw HID events driver (C) Jiri Kosina
+[   43.578839] hid: raw HID events driver (C) Jiri Kosina
+[   43.581898] usbcore: registered new interface driver usbhid
+[   43.582404] usbhid: USB HID core driver
+[   43.581898] usbcore: registered new interface driver usbhid
+[   43.582404] usbhid: USB HID core driver
+[   43.595850] optee: probing for conduit method.
+[   43.595850] optee: probing for conduit method.
+[   43.597490] optee: revision 4.10 (c8e4e1488f1297d9)
+[   43.609902] optee: initiali[   43z.5ed d97river
+490] optee: revision 4.10 (c8e4e1488f1297d9)
+[   43.609902] optee: initialized driver
+[   43.612204] mmc0: SDHCI controller on fe2e0000.mmc [fe2e0000.mmc] using ADMA
+[   43.612204] mmc0: SDHCI controller on fe2e0000.mmc [fe2e0000.mmc] using ADMA
+[   43.624466] usbcore: registered new interface driver snd-usb-audio
+[   43.624466] usbcore: registered new interface driver snd-usb-audio
+[   43.633219] clk_i2s0_8ch_tx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
+[   43.633219] clk_i2s0_8ch_tx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
+[   43.637380] clk_i2s0_8ch_rx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
+[   43.637380] clk_[   i243.638s0420]_8 clkch_rx_frac p_r_i2s0_ate(8ch_24tx_frac p_000000) is low rate(2than rat400000e(120) i288000s low than rate(12288000)*20, use integer or half-div
+)*20, use int[   43eg.63986er3] clk o_i2s0_8ch_r harx_flf-div
+[ rac p_  43.638rate(24000000) is low420] c than lk_i2s0_8chrate(12288000)*20, use integer or h_tx_fralf-ac p_ratdive(24000000
+) is low than rate(12288000)*20, use integer or half-div
+[   43.639863] clk_i2s0_8ch_rx_frac p_rate(24000000) is low than rate(12288000)*20, use integer or half-div
+[   43.648136] mmc0: unspecified timeout for CMD6 - use generic
+[   43.648136] mmc0: unspecified timeout for CMD6 - use generic
+[   43.650127] mmc0: unspecified timeout for CMD6 - use generic
+[   43.650127] mmc0: unspecified timeout for CMD6 - use generic
+[   43.652020] mmc0: unspecified timeout for CMD6 - use generic
+[   43.652020] mmc0: unspecified timeout for CMD6 - use generic
+[   43.653853] mmc0: unspecified timeout for CMD6 - use generic
+[   43.653853] mmc0: unspecified timeout for CMD6 - use generic
+[   43.657101] mmc0: Host Software Queue enabled
+[   43.657101] mmc0: Host Software Queue enabled
+[   43.658123] mmc0: new high speed MMC card at address 0001
+[   43.658123] mmc0: new high speed MMC card at address 0001
+[   43.663437] mmcblk0: mmc0:0001 QEMU! 8.00 GiB 
+[   43.663437] mmcblk0: mmc0:0001 QEMU! 8.00 GiB 
+[   43.665104] mmcblk0rpmb: mmc0:0001 QEMU! partition 3 2.00 MiB, chardev (236:0)
+[   43.665104] mmcblk0rpmb: mmc0:0001 QEMU! partition 3 2.00 MiB, chardev (236:0)
+[   43.692748]  mmcblk0: p1 p2 p3 p4 p5 p6 p7
+[   43.692748]  mmcblk0: p1 p2 p3 p4 p5 p6 p7
+[   43.851168] rk3x-i2c fec90000.i2c: timeout, ipd: 0x00, state: 1
+[   43.851168] rk3x-i2c fec90000.i2c[   43.851:99 t6] ES8323 imeout, 7-0011ipd:: i2c  0recv Fx00, state: 1ailed
+
+[   43.851996] ES8323 7-0011: i2c recv Failed
+[   43.853165] ES8323: probe of 7-0011 failed with error -110
+[   43.853165] ES8323: probe of 7-0011 failed with error -110
+[   43.934311] xt_time: kernel timezone is -0000
+[   43.934311] xt_time: kernel timezone is -0000
+[   43.936183] IPVS: Registered protocols ()
+[   43.936183] IPVS: Registered protocols ()[   43.9368
+98] IPVS: Connection hash table configured (size=4096, memory=32Kbytes)
+[   43.936898] IPVS: Connection hash table configured (size=4096, memory=32Kbytes)
+[   43.939785] IPVS: ipvs loaded.
+[   43.939785] IPVS: ipvs loaded.
+[   43.940415] IPVS: [rr] scheduler registered.
+[   43.940415] IPVS: [rr] scheduler registered.
+[   43.951126] ipt_CLUSTERIP: ClusterIP Version 0.8 loaded successfully
+[   43.951126] ipt_CLUSTERIP: ClusterIP Version 0.8 loaded successfully
+[   43.953946] Initializing XFRM netlink socket
+[   43.953946] Initializing XFRM netlink socket
+[   43.956806] NET: Registered protocol family 10
+[   43.956806] NET: Registered protocol family 10
+[   43.971441] Segment Routing with IPv6
+[   43.971441] Segment Routing with IPv6
+[   43.978068] NET: Registered protocol family 17
+[   43.97916[2] NET: Regi   4st3.97er80ed68 p] roNEtocol family 15
+T: Registered protocol family 17
+[   43.979162] NET: Registered protocol family 15
+[   43.980748] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[   43.980748] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[   43.984919] can: controller area network core
+[   43.984919] can: controller area network core
+[   43.986117] NET: Registered protocol family 29
+[   43.9[   43.86119865867]] can:  NETra: Rew giprstoterocoled
+ protocol family 29
+[   43.986586] can: raw protocol
+[   43.987627] can: broadcast manager protocol
+[   43.987627] can: broadcast manager protocol
+[   43.988429] can: netlink gateway - max_hops=1
+[   43.988429] can: netlink gateway - max_hops=1
+[   43.990431] Bluetooth: RFCOMM socket layer initialized
+[   43.991160] Bluetooth: RFCOMM ver 1.11
+[   43.991525] Bluetooth: HIDP (Human Interface Emulation) ver 1.2
+[   43.990431] Bluetooth: RFCOMM socket layer initialized
+[   43.991160] Bluetooth: RFCOMM ver 1.11
+[   43.991525] Bluetooth: HIDP (Human Interface Emulation) ver 1.2
+[   43.993029] Bluetooth: HIDP socket layer initialized
+[   43.993029] Bluetooth: HIDP socket layer initialized
+[   43.994718] [BT_RFKILL]: Enter rfkill_rk_init
+[   43.995116] [W[ LAN_RFKILL]: Enter r  fkill_43.994wlan71_init
+8] [BT_RFKILL]: Enter rfkill_rk_init
+[   43.995116] [WLAN_RFKILL]: Enter rfkill_wlan_init
+[   43.998179] [WLAN_RFKILL]: Enter rfkill_wlan_probe
+[   43.998179] [WLAN_RFKILL][   43.998869] [WLAN_RFKILL]: can't fin: End rockter rfkill_wlan_probechip,grf property
+
+[   43.998869] [WLAN_RF[   43.KILL]: can9997't find r35] [WLAocN_RFKILL]: wlan_platdata_parse_dt: wkchiifi_chip,grp_type =f property
+ ap6275p
+[   43.999735] [WLAN_[   44.001090] [WLAN_RFKILL]:RF wlaKIn_plLLatda]:ta_par wse_dlat: en_plnablate widatafi power control.
+_parse_dt: wifi_chip_type = ap6275p
+[  [  4  44.04.0010211090] [WL4] [WLANAN_RFKILL]_RFKILL]:: wlan_p wlalatdatn_platdaa_parsta_parsee_dt: _dwifi powt: enabler cone wifi power control.
+troled by gpio.
+[   44.002114] [WLAN_RFKILL]: wlan_platdata_parse_dt: wifi power c[   44.004113] [WLAN_RFKILL]: wlan_platdata_parse_dt: WIFI,host_wake_ontrirq oled by gpi= 10o., flags =
+ 0.
+[   44.004113] [WLAN_RFKILL]: [ wl  44.005329] an_pla[WLAN_tdRFKILL]: wlan_platdata_paata_rse_dt: WIFI,host_wakeparse__idt: The rqref_wifi_clk not  = 10,foun fd !la
+gs = 0.
+[   44.005329] [WL[   44AN.00663_RFKILL]: 7] [WLwlan_platAN_RdataFKILL]: _parrfkill_wlan_probe: se_dt: Tinit gpio
+he ref_wifi_clk not found !
+[   44.006637[   44] [W.007LAN_RFKIL941]L]:  [WLANrfki_RFKILll_wlan_L]: rfprobe: inkillit_set g_wifpii_bto_power
+: 1
+[   44.007941] [WLAN_RFKILL][   : 44.0rfki09058] [ll_sWLAN_RFKet_wifILL]: i_bt_pExitower: 1 rfkill_
+wlan_probe
+[   44.009058] [WLAN_RFKILL]: Exit rfkill_wlan_probe
+[   44.011647] Key type dns_resolver registered
+[   44.011647] Key type dns_resolver registered
+[   44.022384] vendor storage:20190527 ret = 0
+[   44.022384] vendor storage:20190527 ret = 0
+[   44.024865] Loading compiled-in X.509 certificates
+[   44.024865] Loading compiled-in X.509 certificates
+[   44.036939] pstore: Using crash dump compression: deflate
+[   44.036939] pstore: Using crash dump compression: deflate
+[   44.042552] ima: No TPM chip found, activating TPM-bypass!
+[   44.042552] ima: No TPM chip found, acti[   44vating.0 TPM43353]-bypass!
+ ima: Allocated hash algorithm: sha256
+[   44.043353] ima: Allocated hash algorithm: sha256
+[   44.049599] ima: No architecture policies found
+[   44.049599] ima: No architecture policies found
+[   44.053840] rga_iommu: rga_iommu_bind, binding map scheduler failed!
+[   44.053840] rga_iommu: rga_iommu_bind, binding map scheduler failed!
+[   44.055299] rga: rga iommu bind failed!
+[   44.055299] rga: rga iommu bind failed!
+[   44.059889] boost_debug_init: failed to lookup clk dentry
+[   44.059889] boost_debug_init: failed to lookup clk dentry
+[   44.102195] UBI error: cannot create "ubi" debugfs directory, error -1
+[   44.102195] UBI error: cannot create "ubi" debugfs directory, error -1
+[   44.107379] UBI error: cannot initialize UBI, error -1
+[   44.107379] UBI error: cannot initialize UBI, error -1
+[   44.115252] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[   44.115252] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[   44.136971] cfg80211: Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[   44.136971] cfg80211: Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[   44.138895] cfg80211: Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[   44.138895] cfg80211: Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[   44.140199] clk: Disabling unused clocks
+[   44.140199] clk: Disabling unused clocks
+[   44.143612] platform regulatory.0: Direct firmware load for regulatory.db failed with error -2
+[   44.145396] cfg80211: failed to load regulatory.db
+[   44.143612] platform regulatory.0: Direct firmware load for regulatory.db failed with error -2
+[   44.145396] cfg80211: failed to load regulatory.db
+[   44.152147] rockchip-pm rockchip-suspend: not set pwm-regulator-config
+[   44.152147] rockchip-pm rockchip-suspend: not set pwm-regulator-config
+[   44.155769] rockchip-suspend not set sleep-mode-config for mem-lite
+[   [   44.155769] 44rockchip-s.156uspe384]nd n rotockc ship-suspend not set wakeup-config for mem-lite
+et sleep-mode-config for[   44.157329] rockchi mep-m-lite
+su[   spen44.1d not 5638set sleep-mode-co4] rocnfig forkchip-su mem-ultrspenad not 
+set wakeup-config for mem-lite
+[   44.157329] rockchip-suspend not set sleep-mode-[   44.15919config f4]or r memoc-ukclthirap-
+suspend not set wakeup-config for mem-ultra
+[   44.159194] rockchip-suspend not set wakeup-config for mem-ultra
+[   44.170386] I : [File] : drivers/gpu/arm/mali400/mali/linux/mali_kernel_linux.c; [Line] : 406; [Func] : mali_module_init(); svn_rev_string_from_arm of this mali_ko is '', rk_ko_ver is '5', built at '16:18:10', on 'Dec 24 2026'.
+[   44.170386] I : [File] : drivers/gpu/arm/mali400/mali/linux/mali_kernel_linux.c; [Line] : 406; [Func] : mali_module_init(); svn_rev_string_from_arm of this mali_ko is '', rk_ko_ver is '5', built at '16:18:10', on 'Dec 24 2026'.
+[   44.175559] Mali: 
+[   44.175631] Mali device driver loaded
+[   44.175559] Mali: 
+[   44.175631] Mali device driver loaded
+[   44.177148] ALSA device list:
+[   44.177148] ALSA device list:
+[   44.177973]   No soundcards found.
+[   44.177973]   No soundcards found.
+[   44.318433] EXT4-fs (mmcblk0p4): mounted filesystem with ordered data mode. Opts: (null)
+[   44.318433] EXT4-fs (mmcblk0p4): mounted filesystem with o[ rdered da  ta44 m.319507] VFS: Mounted root (ext4 filesystem) on dodevicee 179. :4.Op
+ts: (null)
+[   44.319507] VFS: Mounted root (ext4 filesystem) on device 179:4.
+[   44.327787] devtmpfs: mounted
+[   44.327787] devtmpfs: mounted
+[   44.332599] integrity: Unable to open file: /etc/keys/x509_ima.der (-2)
+[   44.414131] Freeing unused kernel[   44.332599] i memontegry: 7232K
+rity: Unable to open file: /etc/keys/x509_ima.der (-2)
+[   44.414131] Freeing unused kernel memory: 7232K
+[   44.420260] Run /sbin/init as init process
+[   44.420260] Run /sbin/init as init process
+[   50.041333] systemd[1]: Failed to find module 'autofs4'
+[   50.041333] systemd[1]: Failed to find module 'autofs4'
+[   50.364649] systemd[1]: systemd v255-58.oe2403 running in system mode (+PAM +AUDIT +SELINUX -APPARMOR +IMA -SMACK +SECCOMP +GCRYPT +GNUTLS -OPENSSL +ACL +BLKID -CURL -ELFUTILS -FIDO2 +IDN2 -IDN -IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT -QRENCODE -TPM2 +BZIP2 +LZ4 +XZ +ZLIB -ZSTD -BPF_FRAMEWORK +XKBCOMMON +UTMP +SYSVINIT default-hierarchy=legacy)
+[   50.364649] systemd[1]: systemd v255-58.oe2403 running in system mode (+PAM +AUDIT +SELINUX -APPARMOR +I[   50.36MA -SMACK 7969] systemd[1]: Detected architec+Sture aECCOMPrm64 +.GC
+RYPT +GNUTLS -OPENSSL +ACL +BLKID -CURL -ELFUTILS -FIDO2 +IDN2 -IDN -IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT -QRENCODE -TPM2 +BZIP2 +LZ4 +XZ +ZLIB -ZSTD -BPF_FRAMEWORK +XKBCOMMON +UTMP +SYSVINIT default-hierarchy=legacy)
+[   50.367969] systemd[1]: Detected architecture arm64.
 
 Welcome to [0;31mopenEuler 24.03 (LTS)[0m!
 
-[   51.164571] systemd[1]: Hostname set to <a588>.
-[   51.164571] systemd[1]: Hostname set to <a588>.
+[   50.510353] systemd[1]: Hostname set to <a588>.
+[   50.510353] systemd[1]: Hostname set to <a588>.
