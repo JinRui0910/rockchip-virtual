@@ -1,7 +1,3 @@
-(0b371d8b3d...) + OK
-Jumping to U-Boot(0x00200000) via ARM Trusted Firmware(0x00040000)
-Total: 996.911/998.947 ms
-
 NOTICE:  BL31: v2.13.0(release):76456b9-dirty
 NOTICE:  BL31: Built : 14:51:03, Dec 25 2026
 
