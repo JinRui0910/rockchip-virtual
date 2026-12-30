@@ -24,10 +24,10 @@ imgs/ logs/      generated artifacts (gitignored)
 | block | where | fidelity |
 |---|---|---|
 | BootROM logic | in-machine C (hw/arm/rk3588_reh.c) | fuse-gated container verify, ATAG fabrication, trampoline |
-| OTPC (sOTP) | `rk3588-otpc` @0xfe3a0000 | AUTO_CTRL/AUTO_EN/INT_ST/DOUT/PDIN FSM per `rk3588-secure-otp.S`; 0x400-word one-shot-OR array persisted to `otp-file` across resets |
+| OTPC (sOTP) | ONE `rk3588-otpc`: secure window @0xfe3a0000 + non-secure window @0xfecc0000 | AUTO_CTRL/AUTO_EN/INT_ST/DOUT0-7(burst)/PDIN0 FSM per `rk3588-secure-otp.S` + 5.10 `rockchip-otp` nvmem; ONE shared 0x400-word one-shot-OR fuse array persisted to `otp-file` (BootROM gate + both windows see same-boot burns); NS window can only touch words 0x300..0x3FF (secure words read 0, programs dropped) |
 | QIDB verify | SHA-256 + RSA-4096 e=65537 PKCS#1v1.5 | fuse enable byte word[8] low byte 0xff ⇒ signed-only; fingerprint vs words 0x270..0x277 |
 | CRU PLL | io shim @0xfd7c0000 (0x5c000) | **only** the 9 PLL lock status words (con+0x18 bit15=1); everything else RAZ/WI — SPL clk driver has an unbounded lock-wait loop (clk_pll.c:502) |
-| SD/eMMC host | upstream generic-sdhci @0xfe2e0000 + `sd-card-mmc` (qdev, MMC/JEDEC protocol via `sd_proto_mmc`) | eMMC card model: rejects the SD-init dialect (CMD8@idle/acmd41 → u-boot falls back to native CMD1), serves a JEDEC EXT_CSD (SEC_COUNT, REV/STRUCTURE/CARD_TYPE), CMD6 switch with access/index/value bit layout. Seeded CSD/EXT_CSD so both the v2017 vendor SPL and the 5.10 kernel attach (details in STATUS E entry) |
+| SD/eMMC host | upstream generic-sdhci @0xfe2e0000 + `sd-card-mmc` (qdev, MMC/JEDEC protocol via `sd_proto_mmc`) | eMMC card model: rejects the SD-init dialect (CMD8@idle/acmd41 → u-boot falls back to native CMD1), serves a JEDEC EXT_CSD (SEC_COUNT, REV/STRUCTURE/CARD_TYPE), CMD6 switch with access/index/value bit layout, Auto-CMD23 (`TRNMOD` ACMD23 → CMD23 with Argument-2 block count), and the RPMB partition (CMD6 PARTITION_CONFIG routing, JEDEC RPMB frame protocol with HMAC-SHA256, write counter, key programming, persistent state file `imgs/rpmb.bin`; details in the STATUS RPMB entry). Seeded CSD/EXT_CSD so both the v2017 vendor SPL and the 5.10 kernel attach |
 | SD slot 0xfe2c0000 | left in catch-all sink | read-0 == empty slot: SPL logs exactly like the board ("mmc_init: -110/-123") |
 | DW APB UART 0xfeb50000 | serial-mm (regshift2) + ext shim @+0x20 | USR(0x7c) idle bits for SPL DM putc (ns16550.c polls DW private USR!) |
 | PMU IRAM | RAM @0xff100000 64K | BL31 sysram slice "bl31_0xff100000.bin" loads there (FIT atf-3) |
@@ -102,10 +102,76 @@ stops *inside* proper — see STATUS).
 
 ## STATUS (M-ladder)
 
+* **eMMC RPMB partition (2026-12-30)**: `sd-card-mmc` now exposes a real JEDEC
+  RPMB partition:
+  - EXT_CSD[160]=0x01 (PARTITIONING_SUPPORT so PARTITION_ACCESS switching is
+    accepted), [166]=0x14 (WR_REL_PARAM en|rpmb-rel-wr), [168]=0x10
+    (RPMB_SIZE_MULT → 2 MiB).  The 5.10 kernel registers the part and creates
+    `/dev/mmcblk0rpmb` ("mmcblk0rpmb: mmc0:0001 QEMU! partition 3 2.00 MiB,
+    chardev (236:0)"; linuxdemo check `rpmb chardev`); u-boot `mmc rpmb`
+    works too.
+  - CMD6 index 179 (PART_CONFIG) bits[2:0] select the active partition
+    (0 user / 3 rpmb); CMD18/CMD25 data commands route to the RPMB protocol
+    when access==3; CMD23's reliable-write bit (bit31) is masked before the
+    block count is latched (u-boot and 5.10 send it for RPMB writes).
+  - protocol: KEY (0x0001, one-time; key in the frame mac field),
+    WRITE_COUNTER (0x0002), AUTH_DATA_WRITE (0x0003: HMAC-SHA256 verified over
+    the 284-byte verify area of every frame against the mac in the last frame,
+    write counter checked, address range checked, counter++ and data stored on
+    success), AUTH_DATA_READ (0x0004), RESULT_READ (0x0005).  Responses carry
+    the write counter and a MAC (last frame); results 0x01..0x07 match the
+    kernel/optee constants.  u-boot quirk: its read request leaves
+    block_count=0 and gives the count only via CMD23/CMD18 → the model defers
+    the read response until the read starts.
+  - persistence: 512-byte header (magic "RPMBREH1", data size, write counter,
+    key_set, key) + data area in `rpmb-file` (machine property `rpmb-file`,
+    default `imgs/rpmb.bin`), saved on key programming and each successful
+    write → key/counter/data survive QEMU runs like real non-volatile RPMB.
+  - demo: `scripts/rpmbdemo.py` **17/17 PASS** (evidence/rpmb-demo.log):
+    u-boot shell programs the key, reads counter 0, authenticated write,
+    counter 1, authenticated read-back (u-boot verifies the MAC and the data),
+    wrong-key write → "Authentication failure" with counter unchanged,
+    wrong-key read → "MAC error", and the host-side state file carries
+    key/counter/data.
+  - consumers: OP-TEE secure storage (CFG_RPMB_FS) and u-boot AVB rollback
+    consume `/dev/mmcblk0rpmb` / the same frames; in this product build
+    `CFG_RPMB_FS=n` (optee conf.mk) and `CONFIG_ANDROID_AVB_ROLLBACK_INDEX` is
+    not set — product config choices, the model device is ready for them.
+* **OTP/fuse model completed (2026-12-30)**:
+  - **one fuse store**: the machine now instantiates ONE `rk3588-otpc` with two
+    sysbus apertures — secure OTP_S @0xfe3a0000 and non-secure OTP_NS
+    @0xfecc0000 — sharing one 0x400-word fuse array; the BootROM gate reads
+    that array via `rk_otpc_get_words()`.  Earlier the machine had two
+    independent OTPC objects plus a BootROM copy loaded at reset, so a fuse
+    burned by the SPL through fe3a0000 was invisible to the kernel nvmem view
+    (fecc0000) and to the BootROM copy until the next QEMU run.
+  - **load-order fix**: the fuse file is now loaded at *realize*, not only in
+    the device reset — the machine's BootROM reset handler is registered in
+    `mc->init` and therefore runs BEFORE the sysbus reset tree, so the gate
+    would otherwise always see zeros.  Verified: with word[8]=0xff burned an
+    unsigned QIDB is REFUSED ("fuse enabled: unsigned QIDB rejected"); the
+    signed QIDB boots the SPL with `Verified-boot: 1`.
+  - **non-secure window semantics**: fecc0000 can only read/program words
+    0x300..0x3FF; NS reads of the secure area return 0 and NS programs there
+    are dropped (the FSM still completes so a polling driver cannot hang).
+  - **FSM**: AUTO_CTRL (addr<<16 | burst<<8 | op), AUTO_EN (kick), PDIN0
+    program data, DOUT0..7 read lanes (burst up to 8), INT_ST W1C (bit0
+    WR_DONE, bit1 RD_DONE); program = one-shot OR + immediate persist to
+    `otp-file`.
+  - **consumers**: the 5.10 `rockchip-otp` nvmem driver reads via fecc0000 and
+    `rockchip-cpuinfo` prints SoC/Serial from the OTP cells — burning NS words
+    with `scripts/burn-fuse.py --word 0x301=0x11223344 ...` makes those values
+    appear in the kernel log (evidence/otp-nvmem.log); the v2017 SPL's `.S`
+    blob still reads word 8 (secure window) for `Verified-boot: 1`.
+  - **guest-side product note** (not a model gap): u-boot proper's
+    `rockchip_otp` driver matches only "rockchip,rk3588-otp" while its DTS has
+    `secure-otp@fe3a0000 / rockchip,rk3588-secure-otp` (and
+    CONFIG_ROCKCHIP_EFUSE is off) → "can't get otp device, ret=-19",
+    "rockchip_set_serialno: could not find efuse/otp device".
 * **M1 DONE**: SPL boots from cold reset (OTP FSM read, fuse gate, A/B misc, GPT,
   FIT load + sw-sha all OK, jump via ATF).
 * **E-stage DONE (2026-12-30): eMMC boot → Linux userspace**: `scripts/linuxdemo.py`
-  12/12 PASS (evidence/linux-boot.log): qidb-patched SPL → source FIT (uboot-ab)
+  13/13 PASS (evidence/linux-boot.log): qidb-patched SPL → source FIT (uboot-ab)
   → BL31/OP-TEE → U-Boot proper → `boot.scr` from ext4 boot_a → `booti` Image +
   lean-2cpu dtb → `mmcblk0: mmc0:0001 QEMU! 8.00 GiB` + p1..p7 → ext4 root on
   mmcblk0p4 → `Run /sbin/init as init process`.  Run: `-smp 2 -m 2688`

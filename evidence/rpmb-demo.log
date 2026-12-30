@@ -1,0 +1,142 @@
+(a32c5f34c7...) + OK
+## Checking fdt 0x0034f378 ... sha256(a434b1c4fe...) + OK
+## Checking atf-2 0x0005f000 ... sha256(303e4d1ddd...) + OK
+## Checking atf-3 0xff100000 ... sha256(d2bc37840b...) + OK
+## Checking optee 0x08400000 ... sha256(0b371d8b3d...) + OK
+Jumping to U-Boot(0x00200000) via ARM Trusted Firmware(0x00040000)
+Total: 994.568/996.476 ms
+
+NOTICE:  BL31: v2.13.0(release):76456b9-dirty
+NOTICE:  BL31: Built : 14:51:03, Dec 25 2026
+
+
+U-Boot 2017.09-kdev (Dec 30 2026 - 03:08:51 +0800)
+
+Model: Rockchip RK3588 Evaluation Board
+MPIDR: 0x80000000
+PreSerial: 2, raw, 0xfeb50000
+DRAM:  2 GiB
+Sysmem: init
+Relocation Offset: 7da10000
+Relocation fdt: 7b9f7da0 - 7b9fa043, kfdt: 7b9fa048 - 7b9fecd0
+CR: M/C/I
+Using default environment
+
+optee api revision: 2.0
+mmc@fe2c0000: 1, mmc@fe2e0000: 0
+MMC error: The cmd index is 41, ret is -110
+Bootdev(atags): mmc 0
+MMC0: High Speed, 52Mhz
+PartType: EFI
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+TEEC: Waring: Could not find security partition
+DM: v2
+Failed to mount ext2 filesystem...
+** Unrecognized filesystem type **
+*** fs_dev_desc information - BEGIN
+Number: 0
+HW Part: 0
+Type: 5
+Removable: 1
+Operation Flags: 0
+BLK Size: 512
+Vendor: Man 0000aa Snr adbeef00
+*** fs_dev_desc information - END
+*** fs_partition information - BEGIN
+Size: 512
+Name: uboot
+Type: U-Boot
+UUID: 8a3457a5-6806-5eb7-b49f-4267c25050f3
+*** fs_partition information - END
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+FIT: No boot partition
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+Failed to load DTB, ret=-2
+No valid DTB, ret=-22
+Failed to get kernel dtb, ret=-22
+No bootable slots found.
+rk_avb_get_current_slot() failed
+Decrease ab tries count fail!
+Model: Rockchip RK3588 Evaluation Board
+MPIDR: 0x80000000
+rockchip_set_serialno: could not find efuse/otp device
+Minidump: init...
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+boot mode: None
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+CLK: (sync kernel. arm: enter 1008000 KHz, init 1008000 KHz, kernel 0N/A)
+  b0pll 24000 KHz
+  b1pll 24000 KHz
+  lpll 24000 KHz
+  v0pll 24000 KHz
+  aupll 24000 KHz
+  cpll 24000 KHz
+  gpll 0 KHz
+  npll 24000 KHz
+  ppll 0 KHz
+  aclk_center_root 702000 KHz
+  pclk_center_root 200000 KHz
+  hclk_center_root 396000 KHz
+  aclk_center_low_root 500000 KHz
+  aclk_top_root 1188000 KHz
+  pclk_top_root 100000 KHz
+  aclk_low_top_root 1188000 KHz
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+No bootable slots found.
+rk_avb_append_part_slot: failed to get slot suffix !
+Net:   No ethernet found.
+Hit key to stop autoboot('CTRL+C'):  3  0 
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> <INTERRUPT>
+=> 
+=> mmc dev 0
+switch to partitions #0, OK
+mmc0(part 0) is current device
+=> mw 0x4000100 0x11111111 8
+=> mw 0x4000000 0xa1b2c3d4 40
+=> md 0x4000100 2
+04000100: 11111111 11111111                      ........
+=> mmc rpmb key 0x4000100
+Warning: Programming authentication key can be done only once !
+         Use this command only if you are sure of what you are doing,
+Really perform the key programming? <y/N> y
+=> 
+=> mmc rpmb counter
+RPMB Write counter= 0
+=> mmc rpmb write 0x4000000 0 1 0x4000100
+
+MMC RPMB write: dev # 0, block # 0, count 1 ... 1 RPMB blocks written: OK
+=> mmc rpmb counter
+RPMB Write counter= 1
+=> mmc rpmb read 0x4001000 0 1 0x4000100
+
+MMC RPMB read: dev # 0, block # 0, count 1 ... 1 RPMB blocks read: OK
+=> md 0x4001000 4
+04001000: a1b2c3d4 a1b2c3d4 a1b2c3d4 a1b2c3d4    ................
+=> mw 0x4000200 0x55555555 8
+=> mmc rpmb write 0x4000000 2 1 0x4000200
+
+MMC RPMB write: dev # 0, block # 2, count 1 ... Authentication failure 
+-1 RPMB blocks written: ERROR
+=> mmc rpmb counter
+RPMB Write counter= 1
+=> mmc rpmb read 0x4001000 0 1 0x4000200
+
+MMC RPMB read: dev # 0, block # 0, count 1 ... MAC error on block #1
+-1 RPMB blocks read: ERROR
+=> 

@@ -14,9 +14,28 @@
  *   write_byte (C ~126-204): same AUTO_CTRL/AUTO_EN/INT_ST handshake with
  *     an additional op bit and PDIN(0x10) holding the word to program.
  *
- * Fuse aperture matches the vendor driver split:
- *   word 0x000..0x2FF  secure area (OTP_S), 0x300..0x3FF non-secure mirror
- *   (C driver adds RK3588_NO_SECURE_OFFSET=0x300 words; RK3588_MAX_BYTES=0x400).
+ * The same FSM is used by the 5.10 kernel's drivers/nvmem/rockchip-otp.c
+ * (rk3588_otp_read): AUTO_CTRL=(addr<<16)|(1<<8), AUTO_EN=1, poll
+ * INT_ST bit1, read DOUT0; it addresses the non-secure window
+ * (otp@fecc0000) with word index = nvmem_offset/4 + 0x300
+ * (RK3588_NO_SECURE_OFFSET).
+ *
+ * Fuse aperture:
+ *   word 0x000..0x2FF  secure area (OTP_S, window @fe3a0000)
+ *   word 0x300..0x3FF  non-secure area (OTP_NS, window @fecc0000)
+ * Both windows live on the SAME device and share ONE fuse array, so the
+ * BootROM gate, the SPL's burn path (fe3a0000), the kernel nvmem view
+ * (fecc0000) and the host burn tool (otp-file) always see the same
+ * values, including within one boot.  The earlier code instantiated two
+ * independent OTPC objects plus a BootROM copy loaded at reset; a fuse
+ * burned by the SPL was then invisible to the kernel's nvmem driver
+ * until the next QEMU run.
+ *
+ * Secure/non-secure filtering (mirrors the SoC's secure access check):
+ *   - OTP_S window can read and program all words;
+ *   - OTP_NS window can only read/program word 0x300..0x3FF.  Reads of
+ *     the secure area return 0, programs there are dropped (the FSM still
+ *     completes so a polling driver cannot hang).
  *
  * Program = one-shot OR into the word (bits only ever go 0->1), persisted to
  * an optional file so a reboot sees burned state — that is the whole point of
@@ -30,12 +49,14 @@
 #include "migration/vmstate.h"
 #include "hw/qdev-properties.h"
 #include "qemu/cutils.h"
+#include "hw/misc/rockchip_otpc.h"
 
 #define TYPE_ROCKCHIP_OTPC "rk3588-otpc"
 OBJECT_DECLARE_SIMPLE_TYPE(RockchipOtpcState, ROCKCHIP_OTPC)
 
 #define RK_OTPC_WINDOW_SIZE   0x4000
 #define RK_OTPC_WORD_IDX_MAX  0x400   /* words: 0x000-0x2FF S, 0x300-0x3FF NS */
+#define RK_OTPC_NS_OFFSET     0x300   /* first NS word index */
 
 /* register offsets (from disassembled SPL driver register touches) */
 #define OTPC_AUTO_CTRL   0x04
@@ -53,7 +74,8 @@ struct RockchipOtpcClass {
 
 struct RockchipOtpcState {
     SysBusDevice parent_obj;
-    MemoryRegion iomem;
+    MemoryRegion iomem;     /* secure window (sysbus region 0) */
+    MemoryRegion iomem_ns;  /* non-secure window (sysbus region 1) */
 
     uint32_t words[RK_OTPC_WORD_IDX_MAX];
     uint32_t ctrl;        /* latched AUTO_CTRL */
@@ -65,21 +87,41 @@ struct RockchipOtpcState {
     bool loaded;
 };
 
-static void rk_otpc_persist(RockchipOtpcState *s)
+/* Exported for the machine: the BootROM gate must read the SAME array the
+ * device windows expose (no stale per-reset copy). */
+uint32_t *rk_otpc_get_words(void *opaque)
 {
-    GString *path;
-    if (!s->otp_file) {
-        return;
-    }
-    path = g_string_new(s->otp_file);
-    if (g_file_set_contents(s->otp_file, (const char *)s->words,
-                            sizeof(s->words), NULL) == FALSE) {
-        error_report("rk3588-otpc: cannot persist %s", path->str);
-    }
-    g_string_free(path, TRUE);
+    RockchipOtpcState *s = opaque;
+
+    return s->words;
 }
 
-static void rk_otpc_kick(RockchipOtpcState *s)
+static void rk_otpc_persist(RockchipOtpcState *s)
+{
+    if (!s->otp_file || !s->otp_file[0]) {
+        return;
+    }
+    if (g_file_set_contents(s->otp_file, (const char *)s->words,
+                            sizeof(s->words), NULL) == FALSE) {
+        error_report("rk3588-otpc: cannot persist %s", s->otp_file);
+    }
+}
+
+/* is_ns: the access came through the fecc0000 (non-secure) window */
+static bool rk_otpc_word_allowed(RockchipOtpcState *s, bool is_ns, uint32_t addr)
+{
+    if (addr >= RK_OTPC_WORD_IDX_MAX) {
+        return false;
+    }
+    if (is_ns && addr < RK_OTPC_NS_OFFSET) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "otpc: NS access to secure fuse word 0x%x blocked\n", addr);
+        return false;
+    }
+    return true;
+}
+
+static void rk_otpc_kick(RockchipOtpcState *s, bool is_ns)
 {
     uint32_t addr = (s->ctrl >> 16) & 0xFFFF;
     uint32_t burst = (s->ctrl >> 8) & 0xFF;
@@ -91,23 +133,33 @@ static void rk_otpc_kick(RockchipOtpcState *s)
     }
     if (op & OTPC_CTRL_OP_PROG) {
         /* program: one-shot OR, bits never return to 0 */
-        if (addr < RK_OTPC_WORD_IDX_MAX) {
+        if (rk_otpc_word_allowed(s, is_ns, addr)) {
+            uint32_t old = s->words[addr];
             s->words[addr] |= s->pdin;
+            if (s->words[addr] != old) {
+                rk_otpc_persist(s);
+            }
             s->int_st |= OTPC_INT_WR_DONE;
-            rk_otpc_persist(s);
         } else {
-            qemu_log_mask(LOG_GUEST_ERROR, "otpc: prog oob %u\n", addr);
-            s->int_st |= OTPC_INT_WR_DONE; /* complete w/ nothing written */
+            /* blocked secure access or out of range: complete the FSM with
+             * nothing written (a polled driver must not hang). */
+            s->int_st |= OTPC_INT_WR_DONE;
         }
     } else {
-        for (i = 0; i < n && addr + i < RK_OTPC_WORD_IDX_MAX; i++) {
-            s->dout[i] = s->words[addr + i];
+        for (i = 0; i < n; i++) {
+            uint32_t a = addr + i;
+            if (rk_otpc_word_allowed(s, is_ns, a)) {
+                s->dout[i] = s->words[a];
+            } else {
+                s->dout[i] = 0;
+            }
         }
         s->int_st |= OTPC_INT_RD_DONE;
     }
 }
 
-static uint64_t rk_otpc_read(void *opaque, hwaddr offset, unsigned size)
+static uint64_t rk_otpc_read(void *opaque, hwaddr offset, unsigned size,
+                             bool is_ns)
 {
     RockchipOtpcState *s = opaque;
 
@@ -132,7 +184,7 @@ static uint64_t rk_otpc_read(void *opaque, hwaddr offset, unsigned size)
 }
 
 static void rk_otpc_write(void *opaque, hwaddr offset, uint64_t val,
-                          unsigned size)
+                          unsigned size, bool is_ns)
 {
     RockchipOtpcState *s = opaque;
 
@@ -142,7 +194,7 @@ static void rk_otpc_write(void *opaque, hwaddr offset, uint64_t val,
         break;
     case OTPC_AUTO_EN:
         if (val & 1) {
-            rk_otpc_kick(s);
+            rk_otpc_kick(s, is_ns);
         }
         break;
     case OTPC_PDIN0:
@@ -163,30 +215,72 @@ static void rk_otpc_write(void *opaque, hwaddr offset, uint64_t val,
     }
 }
 
-static const MemoryRegionOps rk_otpc_ops = {
-    .read = rk_otpc_read,
-    .write = rk_otpc_write,
+static uint64_t rk_otpc_read_s(void *opaque, hwaddr offset, unsigned size)
+{
+    return rk_otpc_read(opaque, offset, size, false);
+}
+
+static void rk_otpc_write_s(void *opaque, hwaddr offset, uint64_t val,
+                            unsigned size)
+{
+    rk_otpc_write(opaque, offset, val, size, false);
+}
+
+static uint64_t rk_otpc_read_ns(void *opaque, hwaddr offset, unsigned size)
+{
+    return rk_otpc_read(opaque, offset, size, true);
+}
+
+static void rk_otpc_write_ns(void *opaque, hwaddr offset, uint64_t val,
+                             unsigned size)
+{
+    rk_otpc_write(opaque, offset, val, size, true);
+}
+
+static const MemoryRegionOps rk_otpc_ops_s = {
+    .read = rk_otpc_read_s,
+    .write = rk_otpc_write_s,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid = { .min_access_size = 4, .max_access_size = 4 },
 };
 
+static const MemoryRegionOps rk_otpc_ops_ns = {
+    .read = rk_otpc_read_ns,
+    .write = rk_otpc_write_ns,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 4, .max_access_size = 4 },
+};
+
+/* Load the persisted fuse array.  This MUST run at realize time, not only in
+ * the device reset: the machine's BootROM reset handler is registered in
+ * mc->init and therefore runs BEFORE the sysbus reset tree, so it reads the
+ * fuse array (the fuse gate) before any device reset would have reloaded
+ * the file.  Loading at realize guarantees the gate sees the burned state on
+ * the very first boot. */
+static void rk_otpc_load(RockchipOtpcState *s)
+{
+    if (s->loaded) {
+        return;
+    }
+    s->loaded = true;
+    if (s->otp_file && s->otp_file[0] &&
+        g_file_test(s->otp_file, G_FILE_TEST_EXISTS)) {
+        GMappedFile *mf = g_mapped_file_new(s->otp_file, FALSE, NULL);
+        if (mf) {
+            size_t len = g_mapped_file_get_length(mf);
+            if (len > sizeof(s->words)) {
+                len = sizeof(s->words);
+            }
+            memcpy(s->words, g_mapped_file_get_contents(mf), len);
+            g_mapped_file_unref(mf);
+        }
+    }
+}
+
 static void rk_otpc_reset(DeviceState *dev)
 {
     RockchipOtpcState *s = ROCKCHIP_OTPC(dev);
-    if (!s->loaded) {
-        s->loaded = true;
-        if (s->otp_file && g_file_test(s->otp_file, G_FILE_TEST_EXISTS)) {
-            GMappedFile *mf = g_mapped_file_new(s->otp_file, FALSE, NULL);
-            if (mf) {
-                size_t len = g_mapped_file_get_length(mf);
-                if (len > sizeof(s->words)) {
-                    len = sizeof(s->words);
-                }
-                memcpy(s->words, g_mapped_file_get_contents(mf), len);
-                g_mapped_file_unref(mf);
-            }
-        }
-    }
+    rk_otpc_load(s);
     s->ctrl = 0;
     s->pdin = 0;
     s->int_st = 0;
@@ -197,6 +291,8 @@ static void rk_otpc_realize(DeviceState *dev, Error **errp)
 {
     RockchipOtpcState *s = ROCKCHIP_OTPC(dev);
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
+    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem_ns);
+    rk_otpc_load(s);
 }
 
 static Property rk_otpc_properties[] = {
@@ -227,8 +323,10 @@ static void rk_otpc_instance_init(Object *obj)
 {
     RockchipOtpcState *s = ROCKCHIP_OTPC(obj);
 
-    memory_region_init_io(&s->iomem, obj, &rk_otpc_ops, s,
+    memory_region_init_io(&s->iomem, obj, &rk_otpc_ops_s, s,
                           TYPE_ROCKCHIP_OTPC, RK_OTPC_WINDOW_SIZE);
+    memory_region_init_io(&s->iomem_ns, obj, &rk_otpc_ops_ns, s,
+                          TYPE_ROCKCHIP_OTPC "-ns", RK_OTPC_WINDOW_SIZE);
 }
 
 static const TypeInfo rk_otpc_info = {

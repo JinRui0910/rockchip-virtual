@@ -4,7 +4,7 @@
 ## Checking atf-3 0xff100000 ... sha256(d2bc37840b...) + OK
 ## Checking optee 0x08400000 ... sha256(0b371d8b3d...) + OK
 Jumping to U-Boot(0x00200000) via ARM Trusted Firmware(0x00040000)
-Total: 1014.811/1016.653 ms
+Total: 999.917/1001.910 ms
 
 NOTICE:  BL31: v2.13.0(release):76456b9-dirty
 NOTICE:  BL31: Built : 14:51:03, Dec 25 2026
@@ -108,7 +108,7 @@ Hit key to stop autoboot('CTRL+C'):  3  0
 SHELL-ALIVE
 => mmc dev 0 && mmc part
 switch to partitions #0, OK
-mmc0 is current device
+mmc0(part 0) is current device
 
 Partition Map for MMC device 0  --   Partition Type: EFI
 
@@ -146,12 +146,12 @@ Part	Start LBA	End LBA		Name
 	guid:	a4b6573b-3a20-5618-a0d4-21042da47592
 => run bootcmd
 switch to partitions #0, OK
-mmc0 is current device
+mmc0(part 0) is current device
 270 bytes read in 5 ms (52.7 KiB/s)
 ## Executing script at 4a000000
 == RK3588-QEMU BOOTSCR-DEMO: script executed from ext4 on boot_a ==
 switch to partitions #0, OK
-mmc0 is current device
+mmc0(part 0) is current device
 
 Partition Map for MMC device 0  --   Partition Type: EFI
 
@@ -192,7 +192,7 @@ Part	Start LBA	End LBA		Name
 <DIR>      16384 lost+found
              270 boot.scr
               90 hello.txt
-90 bytes read in 5 ms (17.6 KiB/s)
+90 bytes read in 4 ms (21.5 KiB/s)
 4a000000: 72 6b 33 35 38 38 2d 71 65 6d 75 20 65 78 74 34    rk3588-qemu ext4
 4a000010: 20 70 61 79 6c 6f 61 64 20 64 65 6d 6f 2e 0a 73     payload demo..s
 4a000020: 69 67 6e 65 64 2d 6f 72 2d 75 6e 73 69 67 6e 65    igned-or-unsigne
@@ -204,7 +204,7 @@ Part	Start LBA	End LBA		Name
              270 boot.scr
               90 hello.txt
 => ext4load mmc 0:3 0x4a000000 hello.txt
-90 bytes read in 4 ms (21.5 KiB/s)
+90 bytes read in 5 ms (17.6 KiB/s)
 => md.b 0x4a000000 30
 4a000000: 72 6b 33 35 38 38 2d 71 65 6d 75 20 65 78 74 34    rk3588-qemu ext4
 4a000010: 20 70 61 79 6c 6f 61 64 20 64 65 6d 6f 2e 0a 73     payload demo..s

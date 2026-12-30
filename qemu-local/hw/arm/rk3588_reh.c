@@ -613,14 +613,16 @@ static void fabricate_atags(hwaddr ram_size)
 /* machine                                                             */
 /* ------------------------------------------------------------------ */
 
-#define RK_OTP_WORDS 0x400
-
 typedef struct RK3588RehMachineState {
     MachineState parent_obj;
     MemoryRegion *sink_mr;
     char *bootrom_idb;   /* host path: QIDB container */
     char *otp_file;      /* host path: persisted fuse array */
-    uint32_t otp_words[RK_OTP_WORDS];
+    char *rpmb_file;     /* host path: persisted eMMC RPMB state */
+    /* The fuse array is owned by the rk3588-otpc device (one device, two
+     * apertures, one array).  The BootROM gate reads the same storage the
+     * SPL burn path and the kernel nvmem view use. */
+    uint32_t *otp_words;
     bool fuse_enabled;
     bool bl31_param_slot;  /* vendor-SPL <-> BL31 .bss stash handshake (see reset fn) */
     ARMCPU *cpus[8];
@@ -633,21 +635,6 @@ typedef struct RK3588RehMachineState {
 DECLARE_INSTANCE_CHECKER(RK3588RehMachineState, RK3588_REH_MACHINE,
                          MACHINE_TYPE_NAME("rk3588-reh"))
 
-static void rk_otp_reload(RK3588RehMachineState *m)
-{
-    if (m->otp_file && g_file_test(m->otp_file, G_FILE_TEST_EXISTS)) {
-        char *buf = NULL;
-        gsize len = 0;
-        if (g_file_get_contents(m->otp_file, &buf, &len, NULL)) {
-            if (len == sizeof(m->otp_words)) {
-                memcpy(m->otp_words, buf, len);
-            }
-            g_free(buf);
-        }
-    }
-    m->fuse_enabled = (m->otp_words[8] & 0xff) == 0xff;
-}
-
 static void rk3588_reh_bootrom_reset(void *opaque)
 {
     RK3588RehMachineState *m = opaque;
@@ -655,7 +642,9 @@ static void rk3588_reh_bootrom_reset(void *opaque)
     char reason[160] = "no container (bare blob mode)";
     int64_t entry_pc = -1;
 
-    rk_otp_reload(m);
+    /* the otpc device loaded the persisted fuse array at reset; read the
+     * shared storage (no private copy -> same-boot burns are visible) */
+    m->fuse_enabled = (m->otp_words[8] & 0xff) == 0xff;
     fabricate_atags(ms->ram_size);
 
     /*
@@ -1258,24 +1247,23 @@ static void rk3588_reh_init(MachineState *ms)
                                             0xfd8d0000ULL, pmu, 1);
     }
 
-    /* OTPC @ fe3a0000 */
+    /* OTPC: ONE device, TWO apertures on the same fuse array.
+     *  region 0 @0xfe3a0000 = secure OTP_S window (v2017 SPL / BootROM
+     *                          burn path, words 0x000..0x3FF);
+     *  region 1 @0xfecc0000 = non-secure OTP_NS window (5.10 kernel
+     *                          nvmem rockchip-otp driver, words
+     *                          0x300..0x3FF only; secure words read 0 and
+     *                          cannot be programmed from NS).
+     * A single object means a fuse burned by the SPL through fe3a0000 is
+     * immediately visible to the kernel nvmem view through fecc0000 (and
+     * to the BootROM gate via rk_otpc_get_words()). */
     otpc = qdev_new(TYPE_ROCKCHIP_OTPC);
     qdev_prop_set_string(otpc, "otp-file",
-                         m->otp_file ? m->otp_file : "");
+                         m->otp_file ? m->otp_file : "imgs/otp.bin");
     sysbus_realize_and_unref(SYS_BUS_DEVICE(otpc), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(otpc), 0, 0xfe3a0000ULL);
-
-    /* 2nd OTPC aperture: the 5.10 kernel's rockchip,rk3588-otp driver
-     * binds fecc0000 while v2017 SPL/bootrom-era code uses fe3a0000 --
-     * real silicon exposes both windows on the same macro.  Same
-     * backing otp-file: fuse contents are shared truth. */
-    {
-        DeviceState *otpc2 = qdev_new(TYPE_ROCKCHIP_OTPC);
-        qdev_prop_set_string(otpc2, "otp-file",
-                             m->otp_file ? m->otp_file : "imgs/otp.bin");
-        sysbus_realize_and_unref(SYS_BUS_DEVICE(otpc2), &error_fatal);
-        sysbus_mmio_map(SYS_BUS_DEVICE(otpc2), 0, 0xfecc0000ULL);
-    }
+    sysbus_mmio_map(SYS_BUS_DEVICE(otpc), 1, 0xfecc0000ULL);
+    m->otp_words = rk_otpc_get_words(otpc);
 
     /* SRAM (owner must be a DeviceState in 8.2: vmstate ram naming) */
     {
@@ -1454,13 +1442,16 @@ static void rk3588_reh_init(MachineState *ms)
         card = qdev_new("sd-card-mmc");
         qdev_prop_set_drive_err(card, "drive",
                                 blk_by_legacy_dinfo(dinfo), &error_fatal);
+        /* eMMC RPMB partition state (key/counter/data), persistent file */
+        qdev_prop_set_string(card, "rpmb-file",
+                             m->rpmb_file ? m->rpmb_file : "imgs/rpmb.bin");
         qdev_realize_and_unref(card, qdev_get_child_bus(sdhci, "sd-bus"),
                                &error_fatal);
     }
 
 }
 
-/* machine options: -M rk3588-reh,bootrom-idb=path,otp-file=path */
+/* machine options: -M rk3588-reh,bootrom-idb=path,otp-file=path,rpmb-file=path */
 static char *rk_get_bootrom_idb(Object *o, Error **errp)
 {
     return g_strdup(RK3588_REH_MACHINE(o)->bootrom_idb);
@@ -1476,6 +1467,18 @@ static void rk_set_bootrom_idb(Object *o, const char *val, Error **errp)
 static char *rk_get_otp_file(Object *o, Error **errp)
 {
     return g_strdup(RK3588_REH_MACHINE(o)->otp_file);
+}
+
+static char *rk_get_rpmb_file(Object *o, Error **errp)
+{
+    return g_strdup(RK3588_REH_MACHINE(o)->rpmb_file);
+}
+
+static void rk_set_rpmb_file(Object *o, const char *val, Error **errp)
+{
+    RK3588RehMachineState *m = RK3588_REH_MACHINE(o);
+    g_free(m->rpmb_file);
+    m->rpmb_file = g_strdup(val);
 }
 
 static void rk_set_otp_file(Object *o, const char *val, Error **errp)
@@ -1535,6 +1538,8 @@ static void rk3588_reh_machine_class_init(ObjectClass *oc, void *data)
                                   rk_get_bootrom_idb, rk_set_bootrom_idb);
     object_class_property_add_str(oc, "otp-file",
                                   rk_get_otp_file, rk_set_otp_file);
+    object_class_property_add_str(oc, "rpmb-file",
+                                  rk_get_rpmb_file, rk_set_rpmb_file);
     object_class_property_add(oc, "bl31-warmboot", "uint64",
                               rk3588_reh_get_warmboot,
                               rk3588_reh_set_warmboot, NULL, NULL);

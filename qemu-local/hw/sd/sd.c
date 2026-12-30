@@ -49,6 +49,7 @@
 #include "qemu/module.h"
 #include "sdmmc-internal.h"
 #include "trace.h"
+#include "crypto/hmac.h"
 
 //#define DEBUG_SD 1
 
@@ -131,6 +132,29 @@ struct SDState {
     uint64_t size;
     uint32_t blk_len;
     uint32_t multi_blk_cnt;
+    /* --- eMMC RPMB partition (JEDEC JESD84-B51) --- */
+    uint8_t part_cur;          /* current PARTITION_ACCESS (0=user,3=rpmb) */
+    char *rpmb_file;           /* persistence path for key/counter/data */
+    uint8_t rpmb_mult;         /* EXT_CSD[168] RPMB_SIZE_MULT */
+    uint32_t rpmb_size;        /* data area bytes = mult * 128 KiB */
+    uint8_t *rpmb_data;        /* data area */
+    uint8_t rpmb_key[32];
+    bool rpmb_key_set;
+    uint32_t rpmb_counter;
+    uint16_t rpmb_last_type;   /* response type of the last request */
+    uint16_t rpmb_last_result; /* RPMB result code of the last request */
+    uint8_t *rpmb_req;         /* request frames collected (512 * n) */
+    uint32_t rpmb_req_frames;  /* frames collected so far */
+    uint32_t rpmb_req_need;    /* frames needed for the current request */
+    uint8_t *rpmb_resp;        /* response frames ready to be read */
+    uint32_t rpmb_resp_frames;
+    uint32_t rpmb_resp_read;   /* frames already served */
+    /* u-boot's `mmc rpmb read` sends block_count=0 in the read request and
+     * supplies the count only via CMD23/CMD18; remember the request and
+     * build the response when the read starts. */
+    bool rpmb_read_pending;
+    uint16_t rpmb_pending_addr;
+    uint8_t rpmb_pending_nonce[16];
     uint32_t erase_start;
     uint32_t erase_end;
     uint8_t pwd[16];
@@ -181,6 +205,408 @@ static const char *sd_version_str(enum SDPhySpecificationVersion version)
         return "unsupported version";
     }
     return sdphy_version[version];
+}
+
+
+/* ------------------------------------------------------------------ */
+/* eMMC RPMB partition (JEDEC JESD84-B51)                             */
+/* ------------------------------------------------------------------ */
+#define RPMB_FRAME_SIZE   512
+#define RPMB_MAC_OFF      196
+#define RPMB_MAC_SIZE     32
+#define RPMB_DATA_OFF     228   /* stuff(196)+mac(32) */
+#define RPMB_DATA_SIZE    256
+#define RPMB_NONCE_OFF    484
+#define RPMB_NONCE_SIZE   16
+#define RPMB_WC_OFF       500
+#define RPMB_ADDR_OFF     504
+#define RPMB_CNT_OFF      506
+#define RPMB_RESULT_OFF   508
+#define RPMB_REQ_OFF      510
+#define RPMB_VERIFY_LEN   284   /* data..request = MAC protected span */
+#define RPMB_ADDR_UNIT    256   /* data block address unit = 256 bytes */
+#define RPMB_MULT_DEFAULT 0x10  /* 16 * 128 KiB = 2 MiB */
+
+#define RPMB_REQ_KEY      0x0001
+#define RPMB_REQ_WCOUNTER 0x0002
+#define RPMB_REQ_WRITE    0x0003
+#define RPMB_REQ_READ     0x0004
+#define RPMB_REQ_STATUS   0x0005
+#define RPMB_RESP_KEY      0x0100
+#define RPMB_RESP_WCOUNTER 0x0200
+#define RPMB_RESP_WRITE    0x0300
+#define RPMB_RESP_READ     0x0400
+
+#define RPMB_RES_OK          0x00
+#define RPMB_RES_GENERAL     0x01
+#define RPMB_RES_AUTH        0x02
+#define RPMB_RES_COUNTER     0x03
+#define RPMB_RES_ADDRESS     0x04
+#define RPMB_RES_WRITE       0x05
+#define RPMB_RES_READ        0x06
+#define RPMB_RES_KEY_NOT_PROG 0x07
+
+#define RPMB_HDR_SIZE 512
+#define RPMB_HDR_MAGIC "RPMBREH1"
+
+static uint16_t rpmb_be16(const uint8_t *p)
+{
+    return ((uint16_t)p[0] << 8) | p[1];
+}
+
+static uint32_t rpmb_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | p[3];
+}
+
+static void rpmb_put_be16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)v;
+}
+
+static void rpmb_put_be32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+static void rpmb_hmac_sha256(const uint8_t key[32], const uint8_t *buf,
+                             size_t len, uint8_t out[32])
+{
+    Error *err = NULL;
+    QCryptoHmac *hmac = NULL;
+    uint8_t *res = NULL;
+    size_t reslen = 0;
+
+    memset(out, 0, 32);
+    hmac = qcrypto_hmac_new(QCRYPTO_HASH_ALG_SHA256, key, 32, &err);
+    if (hmac &&
+        qcrypto_hmac_bytes(hmac, (const char *)buf, len, &res, &reslen,
+                           &err) == 0 && res && reslen >= 32) {
+        memcpy(out, res, 32);
+    }
+    g_free(res);
+    qcrypto_hmac_free(hmac);
+    error_free(err);
+}
+
+/* HMAC over the 284-byte verify area of n frames (frames are 512B apart) */
+static void rpmb_hmac_frames(const uint8_t key[32], const uint8_t *frames,
+                             uint32_t n, uint8_t mac[32])
+{
+    uint8_t *buf = g_malloc((gsize)n * RPMB_VERIFY_LEN);
+    uint32_t i;
+
+    for (i = 0; i < n; i++) {
+        memcpy(buf + (gsize)i * RPMB_VERIFY_LEN,
+               frames + (gsize)i * RPMB_FRAME_SIZE + RPMB_DATA_OFF,
+               RPMB_VERIFY_LEN);
+    }
+    rpmb_hmac_sha256(key, buf, (gsize)n * RPMB_VERIFY_LEN, mac);
+    g_free(buf);
+}
+
+static void rpmb_save(SDState *sd)
+{
+    uint8_t *buf;
+    gsize total;
+
+    if (!sd->rpmb_file || !sd->rpmb_file[0]) {
+        return;
+    }
+    total = RPMB_HDR_SIZE + sd->rpmb_size;
+    buf = g_malloc0(total);
+    memcpy(buf, RPMB_HDR_MAGIC, 8);
+    rpmb_put_be32(buf + 8, 1); /* version */
+    rpmb_put_be32(buf + 12, sd->rpmb_size);
+    rpmb_put_be32(buf + 16, sd->rpmb_counter);
+    rpmb_put_be32(buf + 20, sd->rpmb_key_set ? 1 : 0);
+    memcpy(buf + 24, sd->rpmb_key, 32);
+    memcpy(buf + RPMB_HDR_SIZE, sd->rpmb_data, sd->rpmb_size);
+    if (g_file_set_contents(sd->rpmb_file, (const char *)buf, total,
+                            NULL) == FALSE) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+                      "sd: cannot persist RPMB state to %s\n", sd->rpmb_file);
+    }
+    g_free(buf);
+}
+
+static void rpmb_load_file(SDState *sd)
+{
+    char *buf = NULL;
+    gsize len = 0;
+
+    if (!sd->rpmb_file || !sd->rpmb_file[0] ||
+        !g_file_test(sd->rpmb_file, G_FILE_TEST_EXISTS)) {
+        return;
+    }
+    if (!g_file_get_contents(sd->rpmb_file, &buf, &len, NULL)) {
+        return;
+    }
+    if (len >= RPMB_HDR_SIZE + sd->rpmb_size &&
+        memcmp(buf, RPMB_HDR_MAGIC, 8) == 0 &&
+        rpmb_be32((const uint8_t *)buf + 12) == sd->rpmb_size) {
+        sd->rpmb_counter = rpmb_be32((const uint8_t *)buf + 16);
+        sd->rpmb_key_set = rpmb_be32((const uint8_t *)buf + 20) != 0;
+        memcpy(sd->rpmb_key, buf + 24, 32);
+        memcpy(sd->rpmb_data, buf + RPMB_HDR_SIZE, sd->rpmb_size);
+    }
+    g_free(buf);
+}
+
+static void rpmb_free_resp(SDState *sd)
+{
+    g_free(sd->rpmb_resp);
+    sd->rpmb_resp = NULL;
+    sd->rpmb_resp_frames = 0;
+    sd->rpmb_resp_read = 0;
+}
+
+static void rpmb_drop_req(SDState *sd)
+{
+    g_free(sd->rpmb_req);
+    sd->rpmb_req = NULL;
+    sd->rpmb_req_frames = 0;
+    sd->rpmb_req_need = 0;
+}
+
+static uint8_t *rpmb_alloc_resp(SDState *sd, uint32_t nframes)
+{
+    rpmb_free_resp(sd);
+    if (nframes == 0) {
+        return NULL;
+    }
+    sd->rpmb_resp = g_malloc0((gsize)nframes * RPMB_FRAME_SIZE);
+    sd->rpmb_resp_frames = nframes;
+    sd->rpmb_resp_read = 0;
+    return sd->rpmb_resp;
+}
+
+static void rpmb_frame_set(uint8_t *f, uint16_t type, uint16_t result,
+                           uint32_t counter, uint16_t addr, uint16_t cnt,
+                           const uint8_t *nonce)
+{
+    rpmb_put_be16(f + RPMB_CNT_OFF, cnt);
+    rpmb_put_be16(f + RPMB_ADDR_OFF, addr);
+    rpmb_put_be32(f + RPMB_WC_OFF, counter);
+    if (nonce) {
+        memcpy(f + RPMB_NONCE_OFF, nonce, RPMB_NONCE_SIZE);
+    }
+    rpmb_put_be16(f + RPMB_RESULT_OFF, result);
+    rpmb_put_be16(f + RPMB_REQ_OFF, type);
+}
+
+static bool rpmb_addr_ok(SDState *sd, uint32_t addr, uint32_t nblocks)
+{
+    uint32_t max_blocks = sd->rpmb_size / RPMB_ADDR_UNIT;
+    return (uint64_t)addr + nblocks <= max_blocks;
+}
+
+/* Build the response frames for a READ request of cnt blocks. */
+static void rpmb_build_read_resp(SDState *sd, uint16_t addr, uint16_t cnt,
+                                 const uint8_t *nonce)
+{
+    uint8_t *frames;
+    uint8_t mac[32];
+    uint32_t i;
+
+    if (cnt == 0 || !rpmb_addr_ok(sd, addr, cnt)) {
+        uint8_t *f = rpmb_alloc_resp(sd, 1);
+        rpmb_frame_set(f, RPMB_RESP_READ, RPMB_RES_ADDRESS, sd->rpmb_counter,
+                       addr, cnt, nonce);
+        if (sd->rpmb_key_set) {
+            rpmb_hmac_frames(sd->rpmb_key, f, 1, f + RPMB_MAC_OFF);
+        }
+        sd->rpmb_last_type = RPMB_RESP_READ;
+        sd->rpmb_last_result = RPMB_RES_ADDRESS;
+        return;
+    }
+    frames = rpmb_alloc_resp(sd, cnt);
+    for (i = 0; i < cnt; i++) {
+        uint8_t *f = frames + (gsize)i * RPMB_FRAME_SIZE;
+        memcpy(f + RPMB_DATA_OFF,
+               sd->rpmb_data + (gsize)(addr + i) * RPMB_DATA_SIZE,
+               RPMB_DATA_SIZE);
+        rpmb_frame_set(f, RPMB_RESP_READ, RPMB_RES_OK, sd->rpmb_counter,
+                       addr, cnt, nonce);
+    }
+    rpmb_hmac_frames(sd->rpmb_key, frames, cnt, mac);
+    memcpy(frames + (gsize)(cnt - 1) * RPMB_FRAME_SIZE + RPMB_MAC_OFF,
+           mac, RPMB_MAC_SIZE);
+    sd->rpmb_last_type = RPMB_RESP_READ;
+    sd->rpmb_last_result = RPMB_RES_OK;
+}
+
+static void rpmb_handle_request(SDState *sd, const uint8_t *req, uint32_t n)
+{
+    uint16_t type = rpmb_be16(req + RPMB_REQ_OFF);
+    uint16_t cnt = rpmb_be16(req + RPMB_CNT_OFF);
+    uint16_t addr = rpmb_be16(req + RPMB_ADDR_OFF);
+    uint32_t wc = rpmb_be32(req + RPMB_WC_OFF);
+    const uint8_t *nonce = req + RPMB_NONCE_OFF;
+    uint16_t result = RPMB_RES_OK;
+    uint32_t i;
+
+    switch (type) {
+    case RPMB_REQ_KEY:
+        if (sd->rpmb_key_set) {
+            result = RPMB_RES_GENERAL;   /* one-time programming */
+        } else {
+            memcpy(sd->rpmb_key, req + RPMB_MAC_OFF, RPMB_MAC_SIZE);
+            sd->rpmb_key_set = true;
+            rpmb_save(sd);
+        }
+        sd->rpmb_last_type = RPMB_RESP_KEY;
+        sd->rpmb_last_result = result;
+        break;
+
+    case RPMB_REQ_WCOUNTER: {
+        uint8_t *f = rpmb_alloc_resp(sd, 1);
+        rpmb_frame_set(f, RPMB_RESP_WCOUNTER, RPMB_RES_OK, sd->rpmb_counter,
+                       0, 0, nonce);
+        if (sd->rpmb_key_set) {
+            rpmb_hmac_frames(sd->rpmb_key, f, 1, f + RPMB_MAC_OFF);
+        }
+        break;
+    }
+
+    case RPMB_REQ_WRITE:
+        if (!sd->rpmb_key_set) {
+            result = RPMB_RES_KEY_NOT_PROG;
+        } else if (n == 0 || n > 65535) {
+            result = RPMB_RES_GENERAL;
+        } else {
+            uint8_t mac[32];
+            const uint8_t *fmac = req + (gsize)(n - 1) * RPMB_FRAME_SIZE +
+                                  RPMB_MAC_OFF;
+            rpmb_hmac_frames(sd->rpmb_key, req, n, mac);
+            if (memcmp(mac, fmac, RPMB_MAC_SIZE) != 0) {
+                result = RPMB_RES_AUTH;
+            } else if (wc != sd->rpmb_counter) {
+                result = RPMB_RES_COUNTER;
+            } else if (!rpmb_addr_ok(sd, addr, n)) {
+                result = RPMB_RES_ADDRESS;
+            } else {
+                for (i = 0; i < n; i++) {
+                    memcpy(sd->rpmb_data + (gsize)(addr + i) * RPMB_DATA_SIZE,
+                           req + (gsize)i * RPMB_FRAME_SIZE + RPMB_DATA_OFF,
+                           RPMB_DATA_SIZE);
+                }
+                sd->rpmb_counter++;
+                rpmb_save(sd);
+            }
+        }
+        sd->rpmb_last_type = RPMB_RESP_WRITE;
+        sd->rpmb_last_result = result;
+        break;
+
+    case RPMB_REQ_READ:
+        if (!sd->rpmb_key_set) {
+            uint8_t *f = rpmb_alloc_resp(sd, 1);
+            rpmb_frame_set(f, RPMB_RESP_READ, RPMB_RES_KEY_NOT_PROG,
+                           sd->rpmb_counter, addr, cnt, nonce);
+            sd->rpmb_last_type = RPMB_RESP_READ;
+            sd->rpmb_last_result = RPMB_RES_KEY_NOT_PROG;
+        } else if (cnt == 0) {
+            /* u-boot mmc rpmb read leaves block_count 0 and reads N
+             * frames via CMD23/CMD18; defer until the read count is
+             * known (see the CMD18 data path). */
+            sd->rpmb_read_pending = true;
+            sd->rpmb_pending_addr = addr;
+            memcpy(sd->rpmb_pending_nonce, nonce, RPMB_NONCE_SIZE);
+            sd->rpmb_last_type = RPMB_RESP_READ;
+            sd->rpmb_last_result = RPMB_RES_OK;
+        } else {
+            rpmb_build_read_resp(sd, addr, cnt, nonce);
+        }
+        break;
+
+    case RPMB_REQ_STATUS: {
+        uint8_t *f = rpmb_alloc_resp(sd, 1);
+        rpmb_frame_set(f, sd->rpmb_last_type, sd->rpmb_last_result,
+                       sd->rpmb_counter, 0, 0, NULL);
+        if (sd->rpmb_key_set && sd->rpmb_last_type) {
+            rpmb_hmac_frames(sd->rpmb_key, f, 1, f + RPMB_MAC_OFF);
+        }
+        break;
+    }
+
+    default:
+        qemu_log_mask(LOG_GUEST_ERROR, "sd: unknown RPMB request type 0x%x\n",
+                      type);
+        sd->rpmb_last_type = 0;
+        sd->rpmb_last_result = RPMB_RES_GENERAL;
+        break;
+    }
+}
+
+/* One 512-byte request frame arrived through a CMD25 write to the RPMB
+ * partition.  A WRITE request spans block_count frames (the first frame's
+ * block_count field); all other requests are one frame. */
+static void rpmb_request_frame(SDState *sd, const uint8_t *frame)
+{
+    if (sd->rpmb_req_frames == 0) {
+        uint16_t type = rpmb_be16(frame + RPMB_REQ_OFF);
+        uint16_t cnt = rpmb_be16(frame + RPMB_CNT_OFF);
+        uint32_t need = 1;
+
+        if (type == RPMB_REQ_WRITE) {
+            need = cnt;
+            if (need == 0 || need > sd->rpmb_size / RPMB_DATA_SIZE) {
+                need = 1;
+            }
+        }
+        sd->rpmb_req_need = need;
+        sd->rpmb_req = g_malloc0((gsize)need * RPMB_FRAME_SIZE);
+    }
+    if (sd->rpmb_req_frames >= sd->rpmb_req_need) {
+        rpmb_drop_req(sd);
+        return;
+    }
+    memcpy(sd->rpmb_req + (gsize)sd->rpmb_req_frames * RPMB_FRAME_SIZE,
+           frame, RPMB_FRAME_SIZE);
+    sd->rpmb_req_frames++;
+    if (sd->rpmb_req_frames == sd->rpmb_req_need) {
+        rpmb_handle_request(sd, sd->rpmb_req, sd->rpmb_req_need);
+        rpmb_drop_req(sd);
+    }
+}
+
+/* Fill sd->data with the next response frame (zeros when exhausted). */
+static void rpmb_load_resp_frame(SDState *sd)
+{
+    if (sd->rpmb_resp && sd->rpmb_resp_read < sd->rpmb_resp_frames) {
+        memcpy(sd->data,
+               sd->rpmb_resp + (gsize)sd->rpmb_resp_read * RPMB_FRAME_SIZE,
+               RPMB_FRAME_SIZE);
+        sd->rpmb_resp_read++;
+    } else {
+        memset(sd->data, 0, RPMB_FRAME_SIZE);
+    }
+}
+
+/* Data byte written to the RPMB partition (CMD25): collect one 512-byte
+ * request frame, then hand it to the RPMB protocol handler. */
+static void rpmb_write_byte(SDState *sd, uint8_t value)
+{
+    sd->data[sd->data_offset++] = value;
+    if (sd->data_offset >= sd->blk_len) {
+        rpmb_request_frame(sd, sd->data);
+        sd->data_offset = 0;
+        sd->data_start += sd->blk_len;
+        sd->blk_written++;
+        if (sd->multi_blk_cnt != 0) {
+            if (--sd->multi_blk_cnt == 0) {
+                sd->state = sd_transfer_state;
+                return;
+            }
+        }
+        sd->state = sd_receivingdata_state;
+    }
 }
 
 static const char *sd_state_name(enum SDCardStates state)
@@ -656,6 +1082,13 @@ static void sd_reset(DeviceState *dev)
     sd->dat_lines = 0xf;
     sd->cmd_line = true;
     sd->multi_blk_cnt = 0;
+    /* RPMB: PARTITION_ACCESS resets to the user area; the RPMB key,
+     * write counter and data area are non-volatile (persist across reset
+     * like the real card).  Pending protocol buffers are dropped. */
+    sd->part_cur = 0;
+    sd->rpmb_read_pending = false;
+    rpmb_free_resp(sd);
+    rpmb_drop_req(sd);
 }
 
 static bool sd_get_inserted(SDState *sd)
@@ -1129,7 +1562,9 @@ static sd_rsp_type_t sd_cmd_SET_BLOCK_COUNT(SDState *sd, SDRequest req)
             return sd_invalid_state_for_cmd(sd, req);
         }
 
-        sd->multi_blk_cnt = req.arg;
+        /* bits[15:0] = block count; bit31 = reliable-write request (JEDEC);
+         * 5.10's dwcmshc and u-boot rpmb set the rel bit for writes. */
+        sd->multi_blk_cnt = req.arg & 0xFFFF;
 
         return sd_r1;
 }
@@ -1208,6 +1643,12 @@ static sd_rsp_type_t mmc_cmd_SWITCH(SDState *sd, SDRequest req)
                 break;
             }
             sd->ext_csd[index] = cur;
+            if (index == 179) {
+                /* EXT_CSD_PART_CONFIG: bits[2:0] = PARTITION_ACCESS
+                 * (0 user, 1 boot1, 2 boot2, 3 RPMB).  Data commands are
+                 * routed to the RPMB protocol when access==3. */
+                sd->part_cur = cur & 0x7;
+            }
         }
         return sd_r1;
     default:
@@ -1483,7 +1924,8 @@ static sd_rsp_type_t sd_normal_command(SDState *sd, SDRequest req)
         switch (sd->state) {
         case sd_transfer_state:
 
-            if (!address_in_range(sd, "READ_BLOCK", addr, sd->blk_len)) {
+            if (sd->part_cur != 3 &&
+                !address_in_range(sd, "READ_BLOCK", addr, sd->blk_len)) {
                 return sd_r1;
             }
 
@@ -1503,7 +1945,8 @@ static sd_rsp_type_t sd_normal_command(SDState *sd, SDRequest req)
         switch (sd->state) {
         case sd_transfer_state:
 
-            if (!address_in_range(sd, "WRITE_BLOCK", addr, sd->blk_len)) {
+            if (sd->part_cur != 3 &&
+                !address_in_range(sd, "WRITE_BLOCK", addr, sd->blk_len)) {
                 return sd_r1;
             }
 
@@ -1512,13 +1955,15 @@ static sd_rsp_type_t sd_normal_command(SDState *sd, SDRequest req)
             sd->data_offset = 0;
             sd->blk_written = 0;
 
-            if (sd->size <= SDSC_MAX_CAPACITY) {
-                if (sd_wp_addr(sd, sd->data_start)) {
+            if (sd->part_cur != 3) {
+                if (sd->size <= SDSC_MAX_CAPACITY) {
+                    if (sd_wp_addr(sd, sd->data_start)) {
+                        sd->card_status |= WP_VIOLATION;
+                    }
+                }
+                if (sd->csd[14] & 0x30) {
                     sd->card_status |= WP_VIOLATION;
                 }
-            }
-            if (sd->csd[14] & 0x30) {
-                sd->card_status |= WP_VIOLATION;
             }
             return sd_r1;
 
@@ -2036,6 +2481,10 @@ void sd_write_byte(SDState *sd, uint8_t value)
         break;
 
     case 25:  /* CMD25:  WRITE_MULTIPLE_BLOCK */
+        if (sd->part_cur == 3) {
+            rpmb_write_byte(sd, value);
+            break;
+        }
         if (sd->data_offset == 0) {
             /* Start of the block - let's check the address is valid */
             if (!address_in_range(sd, "WRITE_MULTIPLE_BLOCK",
@@ -2219,6 +2668,29 @@ uint8_t sd_read_byte(SDState *sd)
         break;
 
     case 18:  /* CMD18:  READ_MULTIPLE_BLOCK */
+        if (sd->part_cur == 3) {
+            if (sd->data_offset == 0) {
+                if (sd->rpmb_read_pending) {
+                    uint32_t n = sd->multi_blk_cnt ? sd->multi_blk_cnt : 1;
+                    sd->rpmb_read_pending = false;
+                    rpmb_build_read_resp(sd, sd->rpmb_pending_addr,
+                                         (uint16_t)n, sd->rpmb_pending_nonce);
+                }
+                rpmb_load_resp_frame(sd);
+            }
+            ret = sd->data[sd->data_offset++];
+            if (sd->data_offset >= io_len) {
+                sd->data_start += io_len;
+                sd->data_offset = 0;
+                if (sd->multi_blk_cnt != 0) {
+                    if (--sd->multi_blk_cnt == 0) {
+                        sd->state = sd_transfer_state;
+                        break;
+                    }
+                }
+            }
+            break;
+        }
         if (sd->data_offset == 0) {
             if (!address_in_range(sd, "READ_MULTIPLE_BLOCK",
                                   sd->data_start, io_len)) {
@@ -2417,6 +2889,15 @@ static void sd_realize(DeviceState *dev, Error **errp)
         sd->ext_csd[196] = 0x03; /* CARD_TYPE: HS26 + HS52 */
         sd->ext_csd[199] = 0x64; /* MAX_PERFORMANCE_READ: 10 MB/s */
         sd->ext_csd[246] = 0x01; /* supported sector: 512B */
+        /* RPMB partition: EXT_CSD_RPMB_MULT(168) != 0 makes the 5.10
+         * kernel add the "rpmb" part and create /dev/mmcblk0rpmb; the
+         * WR_REL_PARAM bits tell the host reliable writes are supported. */
+        sd->ext_csd[160] = 0x01; /* PARTITIONING_SUPPORT: PART_SUPPORT */
+        sd->ext_csd[168] = sd->rpmb_mult; /* RPMB_SIZE_MULT (mult*128KiB) */
+        sd->ext_csd[166] = 0x14;          /* WR_REL_PARAM: EN | EN_RPMB_REL_WR */
+        sd->rpmb_size = (uint32_t)sd->rpmb_mult * 128 * 1024;
+        sd->rpmb_data = g_malloc0(sd->rpmb_size);
+        rpmb_load_file(sd);
     }
 
     switch (sd->spec_version) {
@@ -2471,6 +2952,9 @@ static Property sd_properties[] = {
     DEFINE_PROP_UINT8("spec_version", SDState,
                       spec_version, SD_PHY_SPECv2_00_VERS),
     DEFINE_PROP_DRIVE("drive", SDState, blk),
+    /* eMMC RPMB: persistent key/counter/data file; RPMB_SIZE_MULT */
+    DEFINE_PROP_STRING("rpmb-file", SDState, rpmb_file),
+    DEFINE_PROP_UINT8("rpmb-mult", SDState, rpmb_mult, RPMB_MULT_DEFAULT),
     /* We do not model the chip select pin, so allow the board to select
      * whether card should be in SSI or MMC/SD mode.  It is also up to the
      * board to ensure that ssi transfers only occur when the chip select

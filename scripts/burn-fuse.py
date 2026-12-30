@@ -29,6 +29,9 @@ def main():
                     help="32-byte file (mkqidb --fingerprint-out) burned to words 0x270..0x277")
     ap.add_argument("--pubkey-from", metavar="PEM",
                     help="or compute fingerprint from the QIDB public key PEM (openssl)")
+    ap.add_argument("--word", action="append", default=[], metavar="IDX=VAL",
+                    help="burn word IDX |= VAL (one-way OR; hex/dec, repeatable). "
+                         "e.g. --word 0x301=0x11223344 for non-secure-area OTP words")
     ap.add_argument("--reset", action="store_true",
                     help="MODEL reset only: zero the whole array (rehearsal restart)")
     ap.add_argument("--show", action="store_true")
@@ -45,6 +48,21 @@ def main():
     if args.reset:
         w = [0] * WORDS
         print("model OTP zeroed (rehearsal reset)")
+
+    words_changed = False
+    for spec in args.word:
+        try:
+            idx_s, val_s = spec.split("=", 1)
+            idx = int(idx_s, 0)
+            val = int(val_s, 0) & 0xFFFFFFFF
+        except ValueError:
+            sys.exit("--word expects IDX=VAL (e.g. 0x301=0x11223344)")
+        if idx < 0 or idx >= WORDS:
+            sys.exit("--word index 0x%x out of range (0..0x%x)" % (idx, WORDS - 1))
+        old = w[idx]
+        w[idx] |= val
+        print("word[0x%x]: %08x -> %08x" % (idx, old, w[idx]))
+        words_changed = True
 
     if args.enable_secure_boot:
         old = w[8]
@@ -74,7 +92,7 @@ def main():
             w[idx] |= struct.unpack_from("<I", dig, i * 4)[0]
             print("word[0x%x]: %08x -> %08x" % (idx, old, w[idx]))
 
-    if args.show or args.reset or args.enable_secure_boot or fp:
+    if args.show or args.reset or args.enable_secure_boot or fp or words_changed:
         open(args.otp, "wb").write(struct.pack("<%dI" % WORDS, *w))
         print("wrote %s" % args.otp)
 

@@ -1,0 +1,7 @@
+# OTP fuse gate (model-only fuses; imgs/otp.bin) — shared fuse store check
+# case 1: burn-fuse.py --enable-secure-boot (word[8]=0xff), QIDB = imgs/qidb.bin (unsigned)
+qemu-system-aarch64: rk3588-reh bootrom: REFUSED loader (fuse enabled: unsigned QIDB rejected)
+# case 2: --enable-secure-boot --fingerprint-from keys/qidb-fp.bin, QIDB = imgs/qidb-signed.bin
+qemu-system-aarch64: rk3588-reh bootrom: entry=0x0 fuse_enable=1
+## Verified-boot: 1
+Verified-boot requires CONFIG_SPL_FIT_SIGNATURE enabled

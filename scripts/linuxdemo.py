@@ -40,6 +40,9 @@ CHECKS = [
     # serial from two consoles can interleave mid-line: tolerate a few
     # stray chars where "mmc0" may be split ("mm[ c0")
     ("mmc block registered", r"mmcblk0: mm.{0,4}c0:0001"),
+    # eMMC RPMB partition exposed by the card model (EXT_CSD_RPMB_MULT=0x10)
+    # the CID product name carries a trailing control byte after "QEMU!"
+    ("rpmb chardev",         r"mmcblk0rpmb: mmc0:0001 QEMU!.{0,2}partition 3 2\.00 MiB"),
     ("ext4 root mounted",    r"EXT4-fs \(mmcblk0p4\): mounted filesystem"),
     ("init handed over",     r"Run /sbin/init as init process"),
 ]
