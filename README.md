@@ -329,6 +329,18 @@ Sample sessions are in `evidence/otp-monitor.log` and
     FS / TA version DB and supplicant FS writes go through it).  An earlier
     rbtest run did read the avb TA and reached ldelf, so the file itself is
     readable - the difference needs a closer look.
+  - **ext4 directory checksum is the real "TA not found" blocker**: after
+    e2fsck -fyD + fresh RPMB, the "Secure Storage TA" lookup no longer returns
+    0xffff000f (SECURITY - stale REE FS hash) and falls through to the REE
+    store, but the guest kernel rejects the directory lookup:
+    "EXT4-fs warning ... inode #28960: comm tee-supplicant: No space for
+    directory leaf checksum" (__ext4_find_entry checksum error).  A recreated
+    directory (new inode) shows the same: directories written through the
+    host loop mount have invalid checksums for the guest ext4.  Workarounds:
+    keep the host's edits minimal or build the TA directory in the rootfs
+    build; and a tmpfs fs-parent for tee-supplicant (`-f /tmp`) lets the REE
+    FS work with a RO rootfs.  Note the RPMB data and the REE FS hash are a
+    matched pair - reset the model RPMB (optee-rpmb-key.py) with the REE FS.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private

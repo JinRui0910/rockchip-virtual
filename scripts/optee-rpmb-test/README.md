@@ -212,3 +212,28 @@ observation:
   DB writes and the supplicant's FS go through it.  (An earlier run with
   rbtest did read the avb TA and reached ldelf, so the TA file itself is
   readable - the difference needs a closer look.)
+
+Follow-up (2026-12-30, tenth pass) — the real blocker behind "TA not found" is an
+ext4 directory-checksum problem in the test rootfs:
+- With the TA directory checksums repaired (e2fsck -fyD) and a fresh RPMB
+  state, the "Secure Storage TA" store lookup no longer returns 0xffff000f
+  (TEE_ERROR_SECURITY, from the stale REE FS/RPMB hash) and falls through to
+  the REE store - but tee-supplicant still fails to open the TA files:
+    EXT4-fs warning (mmcblk0p4): ext4_dirblock_csum_verify:404: inode #28960:
+    comm tee-supplicant: No space for directory leaf checksum.
+    Please run e2fsck -D.
+  and the kernel rejects the lookup (__ext4_find_entry checksum error).  The
+  GUEST kernel therefore cannot read /lib/optee_armtz at all.
+- e2fsck -fyD (host) run on the rootfs copy did not fix it, and recreating the
+  directory on the host (new inode 28971) shows the same warning: the guest's
+  ext4 sees invalid directory-block checksums on directories written through
+  the host's loop mount.  (An earlier rbtest run did list the directory and
+  read the TA file, so this may be a checksum-feature / host-ext4 edit
+  interaction.)
+- Also observed: with a RO rootfs the OP-TEE REE FS / TA version DB writes
+  fail; a tmpfs fs-parent-path (tee-supplicant -f /tmp) works around that.
+- Note the RPMB data area and the REE FS (the TEE's dirfile) are a matched
+  pair: after changing the fs-parent-path the old RPMB hash no longer matches
+  ("Secure Storage TA" lookup -> 0xffff000f SECURITY).  Reset the model's
+  RPMB state together with the REE FS (scripts/optee-rpmb-key.py resets data
+  and counter) before a fresh run.
