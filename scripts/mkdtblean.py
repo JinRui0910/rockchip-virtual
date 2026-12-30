@@ -95,6 +95,18 @@ def main():
             else:
                 indent = re.match(r"^\s*", lines[s]).group(0) + "\t"
                 insert[s] = indent + 'status = "disabled";\n'
+        # The rehearsal's source-built TF-A BL31 (TF-A 2.13, built from
+        # source) runs 0x40000..0xdc000 (BSS + xlat tables past the 0xa0000
+        # end of the 0x40000..0xa0000 ATF reservation the product preloader
+        # announces).  The kernel otherwise gets a RAM bank at
+        # 0xa0000..0x100000, overwrites BL31's BSS/xlat tables and the next
+        # SMC faults on the EL3 vector fetch (translation fault, vCPU parks
+        # on the vector -> RCU stall).  Reserve the tail as no-map.
+        if match(path, "reserved-memory") and e - 1 not in insert:
+            insert[e - 1] = ("\n\t\tbl31-tail@a0000 {\n"
+                         "\t\t\treg = <0x0 0xa0000 0x0 0x60000>;\n"
+                         "\t\t\tno-map;\n"
+                         "\t\t};\n")
     out = []
     for i, ln in enumerate(lines):
         if i in delete:

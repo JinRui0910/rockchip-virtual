@@ -71,3 +71,28 @@ Follow-up (2026-12-30, third pass) — the Linux hang is a TF-A EL3 fault:
   call path (kworker context / supplicant open) triggers the BL31 fault.
   Next: get ESR_EL3/FAR_EL3 (add TF-A crash logging or QEMU trace) to see the
   exception class, or check the RK TF-A build's OP-TEE SPD integration.
+
+Follow-up (2026-12-30, fourth pass) — EL3 fault root-caused & fixed:
+- `-d int` trace: the first SMC after boot from EL2 (kernel __arm_smccc_smc) is
+  taken to the EL3 vector at 0x5e400, which faults: "Prefetch Abort ...
+  ESR 0x21/0x86000005 ... FAR 0x5e400 ... ELR 0x5e400 ... to EL3 PC 0x5e200"
+  (translation fault level 3 on the vector).  Cause: the source-built TF-A
+  2.13 BL31 is bigger than the product's: its .bss/.xlat_table reach 0xdc000,
+  but the preloader-atags ATF reservation is 0x40000..0xa0000.  The kernel
+  therefore gets a RAM bank at 0xa0000..0x100000 and overwrites BL31's BSS
+  (incl. the EL3 page tables); the next SMC then faults on the EL3 vector
+  fetch and the vCPU parks on the vector (infinite prefetch-abort loop).
+- Fix (rehearsal dtb): mkdtblean.py now adds a no-map reserved-memory node
+  `bl31-tail@a0000` (0xa0000, 0x60000) so the kernel never uses that RAM.
+  With it the supplicant test no longer hangs: tee-supplicant runs, the
+  optee_bus_scan workqueue completes, rbtest starts, TEEC_InitializeContext
+  succeeds.
+- Next issue: TEEC_OpenSession on the AVB TA returns 0xFFFF000D
+  (TEE_ERROR_BUSY).  The supplicant log shows OP-TEE sends RPC 0x16
+  (RPMB probe reset) at the open, tee-supplicant 4.9.0 answers
+  "Cmd [0x16] not supported" (it has no probe-capability RPCs), and OP-TEE
+  then should fall back to the legacy RPMB RPC (cmd 1) - but the supplicant
+  log shows no further request (no legacy RPC, no LOAD_TA) and the session
+  open fails BUSY.  To investigate: OP-TEE's probe->legacy fallback, the
+  user-TA load RPC (LOAD_TA) and the supplicant's legacy rpmb path (CID from
+  /sys/class/mmc_host/mmc0/mmc0:0001/cid, /dev/mmcblk0rpmb ioctls).

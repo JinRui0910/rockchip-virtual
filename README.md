@@ -239,6 +239,23 @@ Sample sessions are in `evidence/otp-monitor.log` and
     (optee probe) pass the same SPD, so the trigger is specific to this call.
     Need ESR_EL3/FAR_EL3 (TF-A crash logging or QEMU trace) or a look at the
     RK TF-A OP-TEE SPD integration to go further.
+  - **EL3 fault root-caused and fixed (rehearsal dtb)**: `-d int` shows the
+    first post-boot SMC (kernel __arm_smccc_smc) taken to the EL3 vector at
+    0x5e400, which faults with a level-3 translation fault ("Prefetch Abort",
+    ESR 0x86000005, FAR=ELR=0x5e400, retaken at 0x5e200).  The source-built
+    TF-A 2.13 BL31 has BSS/xlat tables up to 0xdc000 but the preloader-atags
+    ATF reservation is only 0x40000..0xa0000, so the kernel's RAM bank at
+    0xa0000..0x100000 overwrites the BL31 BSS (including the EL3 page tables)
+    and the next SMC cannot fetch the EL3 vector.  `mkdtblean.py` now adds a
+    no-map reserved-memory node `bl31-tail@a0000` (0xa0000, 0x60000); with it
+    the Linux-side TEE calls complete (tee-supplicant runs, optee_bus_scan
+    completes, rbtest starts, TEEC_InitializeContext succeeds).
+  - **next: TA open session BUSY**: TEEC_OpenSession on the AVB TA returns
+    0xFFFF000D (TEE_ERROR_BUSY) right after OP-TEE's RPMB probe RPC (cmd 0x16)
+    is rejected by tee-supplicant 4.9.0 ("Cmd [0x16] not supported"); no
+    legacy RPMB RPC (cmd 1) and no LOAD_TA request appear in the supplicant
+    log.  The EL3 fix was verified with the E-chain regression (linuxdemo
+    13/13) after rebuilding imgs/emmc-linux.img.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
