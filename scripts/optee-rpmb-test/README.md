@@ -52,3 +52,22 @@ Follow-up (2026-12-30, second pass) — where the supplicant test actually hangs
   calls (e.g. via the u-boot shell "run distro_bootcmd") to see whether the
   OP-TEE SUPP enumeration then works — this would tell whether the parked
   u-boot RPC-result bug is what leaves secure world wedged.
+
+Follow-up (2026-12-30, third pass) — the Linux hang is a TF-A EL3 fault:
+- Booted Linux from the u-boot shell with "run distro_bootcmd" (skipping
+  boot_android/vbootkey, so u-boot makes no OP-TEE calls): the same hang
+  (optee_bus_scan workqueue, RCU stall) still happens -> the parked u-boot
+  RPC-result bug is NOT what wedges secure world for the Linux-side call.
+- Sampled the vCPUs with the QEMU monitor/gdbstub at the hang:
+    CPU#1 (the kworker doing the TEE call): PC=0x5e200
+      (= TF-A bl31.elf sync_exception_sp_elx -> report_unhandled_exception),
+      x0=0x32000004 (OPTEE_SMC_CALL_WITH_ARG), x1=0, x2=0x09200000
+      (OP-TEE shmem arg), x3=0
+    CPU#0: in the kernel (normal work)
+  So TF-A BL31 takes an unhandled synchronous exception at EL3 while handling
+  the OP-TEE SMC from the Linux kworker and the vCPU parks on the EL3 vector;
+  the kernel then reports the RCU stall on that CPU.  The boot-time OP-TEE
+  calls (optee probe) go through the same SPD fine, so something about this
+  call path (kworker context / supplicant open) triggers the BL31 fault.
+  Next: get ESR_EL3/FAR_EL3 (add TF-A crash logging or QEMU trace) to see the
+  exception class, or check the RK TF-A build's OP-TEE SPD integration.

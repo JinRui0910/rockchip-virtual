@@ -227,6 +227,18 @@ Sample sessions are in `evidence/otp-monitor.log` and
     without the u-boot boot_android/vbootkey TEE calls (u-boot shell
     "run distro_bootcmd") to check whether the parked u-boot RPC-result bug
     leaves secure world wedged for the SUPP enumeration.
+  - **root cause of the Linux-side hang: a TF-A EL3 fault**: booting via the
+    u-boot shell ("run distro_bootcmd", no u-boot OP-TEE calls) still hangs
+    the same way, so the u-boot RPC bug is not the cause.  Sampling the vCPUs
+    (QEMU monitor/gdbstub) during the hang shows CPU#1 at PC=0x5e200
+    (bl31.elf: sync_exception_sp_elx -> report_unhandled_exception) with
+    x0=0x32000004 (OPTEE_SMC_CALL_WITH_ARG), x2=0x09200000 (the OP-TEE shmem
+    arg) - i.e. TF-A BL31 takes an unhandled synchronous exception at EL3 while
+    handling the Linux kworker's OP-TEE call (optee_bus_scan /
+    PTA_CMD_GET_DEVICES_SUPP) and parks that vCPU.  Boot-time OP-TEE calls
+    (optee probe) pass the same SPD, so the trigger is specific to this call.
+    Need ESR_EL3/FAR_EL3 (TF-A crash logging or QEMU trace) or a look at the
+    RK TF-A OP-TEE SPD integration to go further.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
