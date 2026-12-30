@@ -1,10 +1,10 @@
-## Checking uboot 0x00200000 ... sha256(a32c5f34c7...) + OK
+(a32c5f34c7...) + OK
 ## Checking fdt 0x0034f378 ... sha256(a434b1c4fe...) + OK
 ## Checking atf-2 0x0005f000 ... sha256(303e4d1ddd...) + OK
 ## Checking atf-3 0xff100000 ... sha256(d2bc37840b...) + OK
 ## Checking optee 0x08400000 ... sha256(0b371d8b3d...) + OK
 Jumping to U-Boot(0x00200000) via ARM Trusted Firmware(0x00040000)
-Total: 1741.957/1743.876 ms
+Total: 989.879/991.843 ms
 
 NOTICE:  BL31: v2.13.0(release):76456b9-dirty
 NOTICE:  BL31: Built : 14:51:03, Dec 25 2026
@@ -147,7 +147,7 @@ Part	Start LBA	End LBA		Name
 => run bootcmd
 switch to partitions #0, OK
 mmc0(part 0) is current device
-270 bytes read in 20 ms (12.7 KiB/s)
+270 bytes read in 6 ms (43.9 KiB/s)
 ## Executing script at 4a000000
 == RK3588-QEMU BOOTSCR-DEMO: script executed from ext4 on boot_a ==
 switch to partitions #0, OK
