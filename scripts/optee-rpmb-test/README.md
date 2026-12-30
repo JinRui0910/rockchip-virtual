@@ -300,3 +300,15 @@ expected but its content is zeros:
   -> binh_copy_to -> ree_fs_ta_read with data_user; copy_to_user into the
   ldelf address space) and whether the ta-bin offset base (ELF start in .ta)
   matches the ldelf's ELF-relative offsets.
+
+Follow-up (2026-12-30, fifteenth pass) — ta-bin read path values:
+- Instrumented the core ta-bin path: binh_copy_to(offs=0x15000, b_offs=0x14da0,
+  n=0x5e4, vu=0x400...000) then ree_fs_ta_read(offs=0x14fe8, len=0x260) (the
+  skip) and ree_fs_ta_read(offs=0x15248, len=0x5e4, src=shm+0x15248,
+  user=<ldelf va>, type=0x1 = SHDR_BOOTSTRAP_TA, not encrypted).
+  So the store's source/offset base is right: the TA image starts at 0x248 in
+  the .ta (shdr + bootstrap), the RW's PT_DYNAMIC is at image+0x15248, and the
+  copy targets the ldelf's address which should equal load_addr + 0x14000.
+  The DYNAMIC content still reads as zeros in ldelf's read_dyn, so the
+  copy_to_user into the ldelf user context (or the ldelf's read address) is the
+  remaining suspect.

@@ -370,6 +370,12 @@ Sample sessions are in `evidence/otp-monitor.log` and
     all 17 PT_DYNAMIC entries.  Next: bin_handle/copy path
     (ldelf_syscall_copy_from_bin -> binh_copy_to -> ree_fs_ta_read with
     data_user / copy_to_user) and the ta-bin offset base.
+  - **ta-bin read path values are right**: binh_copy_to(0x15000, b_offs
+    0x14da0, n 0x5e4) -> ree_fs_ta_read(offs 0x15248, len 0x5e4,
+    src=shm+0x15248, user=<ldelf va>, type 0x1 SHDR_BOOTSTRAP_TA) - the TA
+    image starts at 0x248 in the .ta and the RW PT_DYNAMIC is at image+0x15248.
+    The dynamic still reads zeros in ldelf, so the copy_to_user into the ldelf
+    user context (or the ldelf's read address) is the remaining suspect.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
