@@ -184,6 +184,23 @@ Sample sessions are in `evidence/otp-monitor.log` and
     OP-TEE never sees the unsupported probe RPC as TEE_ERROR_NOT_IMPLEMENTED
     and never falls back to the legacy path - the AVB TA's storage call at
     boot fails before Linux (no RPMB traffic, imgs/rpmb.bin unchanged).
+  - **u-boot RPC result patch (tried, parked)**: OP-TEE reads the RPC CMD
+    result from the shared arg's ret field (thread_rpc_cmd -> get_rpc_arg_res),
+    but u-boot's OpteeRpcCallback only sets a local TeecResult for unsupported
+    RPCs and never writes TeeSmc32Arg->ret (supported handlers such as
+    OpteeRpcCmdRpmb do write it).  A one-line patch that sets
+    `TeeSmc32Arg->ret = TeecResult` in the default branch is parked at
+    `xuanniao-image-project/sources/uboot-v2017/patches/0002-optee-rpc-cmd-result-in-arg-ret.diff.pending`.
+    With it OP-TEE no longer sees the unsupported probe RPC as success and
+    takes the legacy RPMB path into u-boot's OpteeRpcCmdRpmb (GET_DEV_INFO +
+    mmc rpmb frames, legacy path is implemented there), but the rehearsal boot
+    then breaks right after the first TEE call: the GPT goes invalid
+    ("GUID Partition Table Entry Array CRC is wrong", "Could not find misc
+    partition") and the boot lands in fastboot instead of Linux.  Likely the
+    RPMB partition switch in u-boot's RPMB RPC helper (init_rpmb/finish_rpmb,
+    global temp_original_part) or the rk_avb A/B path that now runs; needs a
+    u-boot/product follow-up.  Parked: the E-chain regression (linuxdemo 13/13)
+    must stay green, so the patch is not applied.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
