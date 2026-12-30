@@ -17,8 +17,11 @@ from it.  CFG_CORE_HUK_SUBKEY_COMPAT=y keeps the RPMB derivation a plain
 HMAC-SHA256(HUK, CID[9]=CID[15]=0).
 
 CID: the OP-TEE takes the CID from tee-supplicant (Linux mmc sysfs
-/sys/class/mmc_host/mmc0/mmc0:0001/cid), observed as
-fe014e4d4d4330344742c8f6552a6115 for the rehearsal eMMC.
+/sys/class/mmc_host/mmc0/mmc0:0001/cid) = the rehearsal card's CID
+aa585951454d552101deadbeef00620d.  (Note: optee_client 4.9.0's
+tee-supplicant defaults to RPMB_EMU=1, where read_cid returns a Micron
+test CID fe014e4d... and RPMB is emulated in the supplicant; the real
+RPMB path needs RPMB_EMU=0 - see scripts/optee-rpmb-test/README.md.)
 
 The eMMC RPMB key is one-time programmable; this tool is the model's
 "factory provisioning" step: it writes the key (and optionally resets the
@@ -44,9 +47,9 @@ RPMB_MAGIC = b"RPMBREH1"
 # PRV 0x01, PSN deadbeef, MDT 2006/2, CRC7).  The Linux mmc core reports these
 # raw bytes (same order) to tee-supplicant via sysfs.
 MODEL_CID = bytes.fromhex("aa585951454d552101deadbeef00620d")
-# CID the Linux mmc sysfs reports to tee-supplicant for the rehearsal eMMC
-# (OP-TEE trace: rpmb_set_dev_info DHEXDUMP).
-OPTI_CID = bytes.fromhex("fe014e4d4d4330344742c8f6552a6115")
+# CID the Linux mmc sysfs reports to tee-supplicant (card model CID).
+# (The fe014e4d... CID seen earlier was tee-supplicant's RPMB_EMU test CID.)
+OPTI_CID = bytes.fromhex("aa585951454d552101deadbeef00620d")
 OTP_PATH = os.path.join(ROOT, "imgs/otp.bin")
 HUK_OTP_WORD = 0x104          # ROCKCHIP_OTP_HUK_INDEX (4 words)
 DEFAULT_HUK = bytes.fromhex("00112233445566778899aabbccddeeff")

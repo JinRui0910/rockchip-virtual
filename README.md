@@ -287,6 +287,22 @@ Sample sessions are in `evidence/otp-monitor.log` and
     find what the kernel's /dev/mmcblk0rpmb char device does with the
     ioctl frames.  (The OP-TEE verbose/console build was a test variation;
     the product tmp build and FIT were restored to the standard config.)
+  - **tee-supplicant RPMB_EMU=1 was the hidden blocker**: optee_client
+    4.9.0's tee-supplicant *defaults* to `RPMB_EMU=1` (Makefile
+    `RPMB_EMU ?= 1`), emulating RPMB in memory with a Micron test CID
+    fe014e4d... ("key not programmed" 0x07, 2*128KB) - so the card model never
+    saw anything and the "CID fe014e4d..." / "key 396f7e66..." were from the
+    emulator.  Rebuilding with `RPMB_EMU=0` (clean the tee-supplicant objects
+    first) gives the real path: DATA_REQ -> /dev/mmcblk0rpmb -> kernel RPMB
+    chardev (CMD6 part=3, CMD25 part=3 frames type 2/3/5) -> the model.
+    The OP-TEE's RPMB writes now reach the model; with the key from
+    HMAC(OTP HUK, card CID aa5859... masked) = 28a64e89... the card accepts
+    them (MAC ok, counter 0->2, a block written).  Remaining: the TA session
+    open returns 0xFFFF000E (TEE_ERROR_COMMUNICATION) after the init writes -
+    likely the OP-TEE's write-response verification retries/rpmb_dead; needs
+    the verbose OP-TEE trace again (the verbose+early-console rebuild hung at
+    BL31/BL32 once this round - re-check the CFG_EARLY_CONSOLE_* values).
+    `scripts/optee-rpmb-key.py` default CID is the card model's again.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private

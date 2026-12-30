@@ -147,3 +147,27 @@ Follow-up (2026-12-30, sixth pass) — OP-TEE trace, real cause of TEE_ERROR_BUS
   unset -> session open fails with 0xF0100003 (STORAGE_NOT_AVAILABLE).
   Next: the kernel RPMB chardev (/dev/mmcblk0rpmb) ioctl path - the
   supplicant's DATA_REQ frames do not reach the card through the kernel.
+
+Follow-up (2026-12-30, seventh pass) — RPMB_EMU default in tee-supplicant; real
+RPMB path now reached:
+- optee_client 4.9.0's tee-supplicant defaults to RPMB_EMU=1
+  (tee-supplicant/Makefile: `RPMB_EMU ?= 1`): RPMB is EMULATED inside the
+  supplicant (in-memory 2x128KB, a Micron test CID fe014e4d..., "key not
+  programmed" 0x07, size 2*128KB).  That is why the card model never saw any
+  request and the earlier CID/key were wrong.  Rebuild with RPMB_EMU=0
+  (clean the tee-supplicant objects - the Makefile does not rebuild on the
+  flag change):
+    make ... O=/tmp/oc-build CFG_TEE_SUPP_LOG_LEVEL=4 RPMB_EMU=0 build-tee-supplicant
+- With RPMB_EMU=0 the real path works: supplicant DATA_REQ -> /dev/mmcblk0rpmb
+  -> kernel mmc rpmb chardev (CMD6 PART_CONFIG=3, CMD25 on part 3 with frame
+  type 2 write-counter-read / type 3 WRITE / type 5 STATUS) -> the card model.
+  The OP-TEE's RPMB writes reach the model now; with the key matching
+  (HMAC(OTP HUK, card CID aa5859... masked) = 28a64e89...) the card accepts
+  them (MAC ok, write counter 0 -> 2, one data block written).
+- Current failure: TEEC_OpenSession returns 0xFFFF000E
+  (TEE_ERROR_COMMUNICATION) after the OP-TEE's RPMB init writes; the OP-TEE
+  likely gives up on the write-response verification (rpmb_dead).  Needs the
+  verbose OP-TEE trace (CFG_TEE_CORE_LOG_LEVEL=4 + CFG_EARLY_CONSOLE=y) -
+  note the verbose+early-console rebuild hung at the BL31/BL32 stage once
+  this round (same flags worked earlier; re-check the CFG_EARLY_CONSOLE_*
+  values).
