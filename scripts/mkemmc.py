@@ -72,14 +72,17 @@ def main():
     ent_crc = zlib.crc32(entries) & 0xFFFFFFFF
 
     with open(args.out, "wb") as f:
-        # protective MBR
+        # protective MBR: one 0xEE record, starting_lba=1 (GPT primary
+        # header LBA; Linux PMBR check requires it), size = total-1.
+        # (Old code put 0xEE in the LBA field and wrote the size at a
+        #  stray offset 16..20, so the 5.10 efi parser rejected the
+        #  PMBR and no mmcblk0pN devices were created.)
         mbr = bytearray(SECT)
         part = bytearray(16)
         part[4] = 0xEE
-        part[8] = 0xEE
-        part[12:16] = struct.pack("<I", 1)
-        part[16:20] = struct.pack("<I", total - 1)
-        mbr[0x1BE:0x1CE + 1] = part
+        part[8:12] = struct.pack("<I", 1)
+        part[12:16] = struct.pack("<I", total - 1)
+        mbr[0x1BE:0x1CE] = part
         mbr[0x1FE:0x200] = b"\x55\xAA"
         f.seek(0); f.write(bytes(mbr))
         # primary GPT

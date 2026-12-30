@@ -27,12 +27,12 @@ imgs/ logs/      generated artifacts (gitignored)
 | OTPC (sOTP) | `rk3588-otpc` @0xfe3a0000 | AUTO_CTRL/AUTO_EN/INT_ST/DOUT/PDIN FSM per `rk3588-secure-otp.S`; 0x400-word one-shot-OR array persisted to `otp-file` across resets |
 | QIDB verify | SHA-256 + RSA-4096 e=65537 PKCS#1v1.5 | fuse enable byte word[8] low byte 0xff ⇒ signed-only; fingerprint vs words 0x270..0x277 |
 | CRU PLL | io shim @0xfd7c0000 (0x5c000) | **only** the 9 PLL lock status words (con+0x18 bit15=1); everything else RAZ/WI — SPL clk driver has an unbounded lock-wait loop (clk_pll.c:502) |
-| SD/eMMC host | upstream generic-sdhci @0xfe2e0000 + TYPE_SD_CARD | dwcmshc-class eMMC served as SD card; **two model fixes needed** (below) |
+| SD/eMMC host | upstream generic-sdhci @0xfe2e0000 + `sd-card-mmc` (qdev, MMC/JEDEC protocol via `sd_proto_mmc`) | eMMC card model: rejects the SD-init dialect (CMD8@idle/acmd41 → u-boot falls back to native CMD1), serves a JEDEC EXT_CSD (SEC_COUNT, REV/STRUCTURE/CARD_TYPE), CMD6 switch with access/index/value bit layout. Seeded CSD/EXT_CSD so both the v2017 vendor SPL and the 5.10 kernel attach (details in STATUS E entry) |
 | SD slot 0xfe2c0000 | left in catch-all sink | read-0 == empty slot: SPL logs exactly like the board ("mmc_init: -110/-123") |
 | DW APB UART 0xfeb50000 | serial-mm (regshift2) + ext shim @+0x20 | USR(0x7c) idle bits for SPL DM putc (ns16550.c polls DW private USR!) |
 | PMU IRAM | RAM @0xff100000 64K | BL31 sysram slice "bl31_0xff100000.bin" loads there (FIT atf-3) |
 | PMU MCU etc | not modeled | per standing decision: no user-facing MCU on this SoC |
-| catch-all sink | 0x80000000–0xffffffff RAZ/WI | everything else (GRF/GIC/SFC/…) shadows last |
+| catch-all sink | 0x80000000–0xffffffff RAZ/WI, **priority -1** | holes only: real RAM (up to -m 2688 = 0xa8000000) and every modelled device sit above it |
 | CPUs | 8× cortex-a55, **has_el3=true**, 1 onlined by reset (BootROM releases primary only; secondaries `start-powered-off`), pa-bits=48 | |
 
 ## Boot chain facts pinned from the vendor tree (tmp/work uboot v2017)
@@ -104,6 +104,50 @@ stops *inside* proper — see STATUS).
 
 * **M1 DONE**: SPL boots from cold reset (OTP FSM read, fuse gate, A/B misc, GPT,
   FIT load + sw-sha all OK, jump via ATF).
+* **E-stage DONE (2026-12-30): eMMC boot → Linux userspace**: `scripts/linuxdemo.py`
+  12/12 PASS (evidence/linux-boot.log): qidb-patched SPL → source FIT (uboot-ab)
+  → BL31/OP-TEE → U-Boot proper → `boot.scr` from ext4 boot_a → `booti` Image +
+  lean-2cpu dtb → `mmcblk0: mmc0:0001 QEMU! 8.00 GiB` + p1..p7 → ext4 root on
+  mmcblk0p4 → `Run /sbin/init as init process`.  Run: `-smp 2 -m 2688`
+  (the model's SPL heap lives at 0xa0002000; 2688 MiB backs it).
+  Model-side root causes fixed on the way (all in the machine/SD model, guest
+  trees untouched):
+  - **catch-all sink shadowed RAM > 2 GiB**: sink @0x80000000 was added at the
+    same priority *after* rk-ddr, so with `-m 2688` everything at/above 2 GiB
+    was RAZ/WI (SPL heap, U-Boot proper bd/sysmem, later page tables) →
+    "DRAM: 0 Bytes", `Failed to allocate 0x4608... below 0xa8000000`, initcall
+    -12.  Sink is now priority -1 (still answers every hole).
+  - **eMMC card model (sd-card-mmc, qemu/hw/sd/sd.c; tracked copy in
+    qemu-local/hw/sd/sd.c)**: ext_csd seed was missing/wrong field offsets —
+    EXT_CSD_REV@192=6, EXT_CSD_STRUCTURE@194=2 (3 made the 5.10 kernel reject
+    the card: "unrecognised EXT_CSD structure version 3"), CARD_TYPE@196=3
+    (u-boot `mmc_change_freq` needs it or mmc_init -22), HS_TIMING@185 via
+    CMD6; SEC_COUNT@212 LE; CSD cmdclass (bytes 4/5 = 0x4f/0x59) must include
+    CCC_BLOCK_READ or mmc_blk_probe returns -ENODEV and mmc_test claims the
+    card (no mmcblk0).  CMD6 arg layout access[25:24]/index[23:16]/
+    value[15:8]; index 180 (ERASE_GROUP_DEF) is left 0 because the v2017
+    vendor SPL re-reads SEC_COUNT into capacity_user without the ×512
+    byte conversion (unit bug) and then fails the 8 GiB GPT geometry.
+    BootROM ATAGs also carry ATAG_ATF_MEM + ATAG_TOS_MEM (flags=1) so
+    U-Boot's bidram reserves ATF/OP-TEE instead of legacy zero probing.
+  - **mkemmc.py protective MBR**: 0xEE record had 0xEE in the start-LBA field
+    and the size at a stray offset; Linux `is_pmbr_valid()` requires
+    starting_lba==1 and the GPT was then ignored → no partitions.  Fixed
+    (start_lba=1, size=total-1).
+  - **boot_a recipe** (`scripts/mklinuxdemo.sh`): bootargs `cpuidle.off=1 ro`;
+    dtb is the lean 2-cpu one (`scripts/mkdtblean.py`: drops cpu@200..700,
+    disables GPU/USB/PCIe/SATA/TSADC/VOP/RGA/..., drops chosen/bootargs —
+    vendor booti appends it, which re-added console=ttyFIQ0 (double console =
+    interleaved evidence log) and `rw` (rootfs writes are not modelled; the
+    demo mounts ro — write path remains an open model gap).
+  - **kernel scratch**: the 5.10.226-kdev Image is built from the scratch tree
+    with `patches-suggested/0004-kernel-pm-domains-panic-to-eio.diff`
+    (vendor pm_domains panic → -EIO).  The model's PMU status words report
+    powered-up, so the panic path is not hit; the patch keeps the scratch
+    kernel usable as a suggested product fix (the repo is not touched).
+  - **Known remaining gap**: the replay of `rw` rootfs writes produces Buffer
+    I/O errors and dirties the ext4 journal, so the demo boots `ro` (the
+    image must be rebuilt with `mklinuxdemo.sh` after any rw experiment).
 * **PMU power-status acks (2026-12-30, C-item quick win)**: tf-a
   `rockchip_nonboot_cpus_off()` (2.13 source AND the board 2.3 blob — the
   register contract is identical) polls SYSGRF 0xfd58c38c (big-CPU WFE

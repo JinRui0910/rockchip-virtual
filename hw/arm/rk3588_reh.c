@@ -492,6 +492,8 @@ static int64_t qidb_load_and_verify(uint8_t *img, size_t len,
 #define ATAG_SERIAL  0x54410050u
 #define ATAG_BOOTDEV 0x54410051u
 #define ATAG_DDR_MEM 0x54410052u
+#define ATAG_TOS_MEM 0x54410053u
+#define ATAG_ATF_MEM 0x54410055u
 #define BOOT_TYPE_EMMC 2   /* (1 << 1) per rk_atags.h */
 
 typedef struct QEMU_PACKED {
@@ -525,6 +527,32 @@ typedef struct QEMU_PACKED {
     uint32_t hash;
 } TagDdrMem;
 
+/* tag_atf_mem / tag_tos_mem per rk_atags.h; the real BROM emits both, and
+ * U-Boot proper's board_bidram_reserve() consumes them instead of the
+ * legacy zero-filled ddr-param sniffing, which leaves lmb reserved.cnt=0
+ * and zeroes every bi_dram bank ("DRAM: 0 Bytes" -> sysmem -12). */
+typedef struct QEMU_PACKED {
+    uint32_t version;
+    uint64_t phy_addr;
+    uint32_t size;
+    uint32_t flags;
+    uint32_t reserved[2];
+    uint32_t hash;
+} TagAtfMem;
+
+typedef struct QEMU_PACKED {
+    uint32_t version;
+    struct QEMU_PACKED {
+        char name[8];
+        uint64_t phy_addr;
+        uint32_t size;
+        uint32_t flags;
+    } tee_mem, drm_mem;
+    uint64_t reserved[7];
+    uint32_t reserved1;
+    uint32_t hash;
+} TagTosMem;
+
 static size_t put_tag(uint8_t *tbl, size_t pos, uint32_t magic,
                       const void *payload, size_t pb)
 {
@@ -544,6 +572,8 @@ static void fabricate_atags(hwaddr ram_size)
     TagSerial serial = { 0 };
     TagBootdev bootdev = { 0 };
     TagDdrMem ddr = { 0 };
+    TagAtfMem atf = { 0 };
+    TagTosMem tos = { 0 };
     TagHdr end = { 0, 0 };
 
     memset(tbl, 0, sizeof(tbl));
@@ -556,9 +586,20 @@ static void fabricate_atags(hwaddr ram_size)
     ddr.count = 1;
     ddr.bank[0] = 0;
     ddr.bank[1] = ram_size;
+    /* bl31 lives at 0x40000 (atf-1..atf-3 span 0x40000..0x6c000 plus the
+     * 0xff100000 warmboot slot, but param_parse_atf_mem enforces the
+     * 0-1MB sanity window, so keep the tag inside it, like real BROM). */
+    atf.phy_addr = 0x40000;
+    atf.size = 0x60000;
+    memcpy(tos.tee_mem.name, "optee", 6);
+    tos.tee_mem.phy_addr = 0x08400000;   /* optee load address in the FIT */
+    tos.tee_mem.size = 0x1000000;        /* 16 MiB, typical tee-ram carve */
+    tos.tee_mem.flags = 1;               /* param_parse_optee_mem() requires 1 */
 
     pos = put_tag(tbl, pos, ATAG_CORE_M, &core, sizeof(core));
     pos = put_tag(tbl, pos, ATAG_DDR_MEM, &ddr, sizeof(ddr));
+    pos = put_tag(tbl, pos, ATAG_ATF_MEM, &atf, sizeof(atf));
+    pos = put_tag(tbl, pos, ATAG_TOS_MEM, &tos, sizeof(tos));
     pos = put_tag(tbl, pos, ATAG_SERIAL, &serial, sizeof(serial));
     pos = put_tag(tbl, pos, ATAG_BOOTDEV, &bootdev, sizeof(bootdev));
     memcpy(tbl + pos, &end, sizeof(end));
@@ -907,15 +948,39 @@ typedef struct RehPgrfTag {
     int which; /* 0 = sysgrf, 1 = pmu */
 } RehPgrfTag;
 
+/*
+ * The PMU aperture also hosts the power-controller at fd8d8000 (dts
+ * power-management@fd8d8000, 28 power-domain@ children): the 5.10
+ * rockchip-pmu genpd driver reads per-domain chain/status words at
+ * probe time.  Reads default to all-ones (domains report powered-up,
+ * so the framework performs no power transitions and never hits its
+ * poll-timeout paths on unmodeled hardware); writes are stored with
+ * real set/clear-mask (wmask) semantics so later reads echo them.
+ */
+static GHashTable *pmu_state; /* hwaddr -> guint64 (device-wide) */
+
 static uint64_t reh_pgrf_stub_read(void *op, hwaddr off, unsigned sz)
 {
     RehPgrfTag *t = op;
+    gpointer v;
 
     if (t->which == 0 && off == 0x38c) {
         return 0xff; /* all cpus WFE state asserted */
     }
-    if (t->which == 1 && off == 0x8080) {
-        return 0xFE; /* nonboot cpus reported down */
+    if (t->which == 1) {
+        if (off == 0x8080) {
+            return 0xFE; /* nonboot cpus reported down */
+        }
+        /* PMU2_CPU_AUTO_PWR_CON(n) @ 0x8010+4n are write-only on the
+         * silicon: U-Boot's 'md' readback and pscidemo expect 0. */
+        if (off >= 0x8010 && off <= 0x802c) {
+            return 0;
+        }
+        if (pmu_state &&
+            (v = g_hash_table_lookup(pmu_state, GUINT_TO_POINTER(off)))) {
+            return GPOINTER_TO_UINT(v);
+        }
+        return 0xFFFFFFFFu;
     }
     return 0;
 }
@@ -928,6 +993,24 @@ static void reh_pgrf_stub_write(void *op, hwaddr off, uint64_t v, unsigned sz)
 
     if (t->which != 1 || sz != 4) {
         return;
+    }
+
+    /* wmask store for every other PMU register (set/clear halves) */
+    if (pmu_state) {
+        uint32_t v32 = (uint32_t)v;
+        uint32_t clr = (v32 >> 16) & 0xFFFF;
+        uint32_t set = v32 & 0xFFFF;
+        uint32_t cur = 0xFFFFFFFFu;
+        gpointer prev = g_hash_table_lookup(pmu_state,
+                                            GUINT_TO_POINTER(off));
+        if (prev) {
+            cur = GPOINTER_TO_UINT(prev);
+        }
+        cur = (cur & ~(clr << 16 | clr)) | (set << 16 | set);
+        /* bits above the low 16 field pair keep plain-OR semantics */
+        cur |= v32 & 0xFFFF0000u & ~(clr << 16);
+        g_hash_table_insert(pmu_state, GUINT_TO_POINTER(off),
+                            GUINT_TO_POINTER(cur));
     }
     if (m->bl31_warmboot == 0 || (m->bl31_warmboot & 3)) {
         return;
@@ -1074,12 +1157,18 @@ static const MemoryRegionOps dwuart_ops = {
     .impl = { .min_access_size = 1, .max_access_size = 4 },
 };
 
+/* machine-local handle for the GICv3 instance (set during init) so the
+ * sdhci wiring below can reach its SPI inputs */
+static DeviceState *m_gicdev;
+
 static void rk3588_reh_init(MachineState *ms)
 {
     RK3588RehMachineState *m = RK3588_REH_MACHINE(ms);
 
     /* default: carry the vendor-SPL param-stash handshake (see reset fn) */
     m->bl31_param_slot = true;
+    pmu_state = g_hash_table_new_full(g_direct_hash, g_direct_equal,
+                                             NULL, NULL);
     DeviceState *sdhci, *card, *otpc;
     Object *cpuobj;
     DriveInfo *dinfo;
@@ -1098,12 +1187,30 @@ static void rk3588_reh_init(MachineState *ms)
         memory_region_add_subregion(get_system_memory(), 0, ddr);
     }
 
-    /* catch-all sink first (holes), devices layered on top later */
+    /* catch-all sink: lowest priority so real RAM above 2 GiB (with -m 2688)
+     * and all modelled devices win; sink only answers holes.  (Equal-prio
+     * add at 0x80000000 used to shadow ram 0x80000000-0xa7ffffff, which
+     * silently ate writes to U-Boot's bd/sysmem at 0xa39ffxxx -> DRAM: 0,
+     * lmb alloc -12.) */
     m->sink_mr = g_new(MemoryRegion, 1);
     memory_region_init_io(m->sink_mr, OBJECT(ms), &sink_ops, m,
                           "rk-catchall-sink", 0x100000000ULL - 0x80000000ULL);
-    memory_region_add_subregion(get_system_memory(), 0x80000000ULL,
-                                m->sink_mr);
+    memory_region_add_subregion_overlap(get_system_memory(), 0x80000000ULL,
+                                        m->sink_mr, -1);
+
+    /* 64-bit companion: vendor dtb reg cells live above 4 GiB
+     * (e.g. PCIe DBI at 0x2_40c00000); without coverage QEMU answers
+     * unassigned-memory as a bus fault -> synchronous external abort
+     * in rk-pcie probe (lin7 regression). Covers 4 GiB..2^48 (pa-bits).
+     */
+    {
+        MemoryRegion *sink64 = g_new(MemoryRegion, 1);
+        memory_region_init_io(sink64, OBJECT(ms), &sink_ops, m,
+                              "rk-catchall-sink64",
+                              (1ULL << 48) - 0x100000000ULL);
+        memory_region_add_subregion_overlap(get_system_memory(), 0x100000000ULL,
+                                            sink64, -1);
+    }
 
     /* CRU @ fd7c0000: PLL lock semantics (see comment above) */
     {
@@ -1158,6 +1265,18 @@ static void rk3588_reh_init(MachineState *ms)
     sysbus_realize_and_unref(SYS_BUS_DEVICE(otpc), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(otpc), 0, 0xfe3a0000ULL);
 
+    /* 2nd OTPC aperture: the 5.10 kernel's rockchip,rk3588-otp driver
+     * binds fecc0000 while v2017 SPL/bootrom-era code uses fe3a0000 --
+     * real silicon exposes both windows on the same macro.  Same
+     * backing otp-file: fuse contents are shared truth. */
+    {
+        DeviceState *otpc2 = qdev_new(TYPE_ROCKCHIP_OTPC);
+        qdev_prop_set_string(otpc2, "otp-file",
+                             m->otp_file ? m->otp_file : "imgs/otp.bin");
+        sysbus_realize_and_unref(SYS_BUS_DEVICE(otpc2), &error_fatal);
+        sysbus_mmio_map(SYS_BUS_DEVICE(otpc2), 0, 0xfecc0000ULL);
+    }
+
     /* SRAM (owner must be a DeviceState in 8.2: vmstate ram naming) */
     {
         MemoryRegion *sram = g_new(MemoryRegion, 1);
@@ -1203,10 +1322,15 @@ static void rk3588_reh_init(MachineState *ms)
         if (object_property_find(cpuobj, "has_el3")) {
             object_property_set_bool(cpuobj, "has_el3", true, &error_fatal);
         }
-        if (i >= 4) {
-            qdev_prop_set_uint64(DEVICE(cpuobj), "mp-affinity",
-                                 0x100 + (i - 4));
-        }
+        /* RK3588/GIC-600AE topology: every core sits in its own AFF1
+         * slot -- the vendor dtb cpu reg cells are 0x0,0x100,...,0x700
+         * and tf-a plat_core_pos_by_mpidr maps aff1>>8 to core index.
+         * QEMU's default per-cluster packing (8 per cluster) made
+         * secondary harts boot with MPIDR aff0 values that matched no
+         * redistributor frame and no psci node ("CPU1: mpidr 100 has
+         * no re-distributor!").  Set them explicitly. */
+        qdev_prop_set_uint64(DEVICE(cpuobj), "mp-affinity",
+                             0x100ULL * i);
         if (i > 0) {
             /* real BootROM releases only the primary core */
             qdev_prop_set_bit(DEVICE(cpuobj), "start-powered-off", true);
@@ -1241,6 +1365,7 @@ static void rk3588_reh_init(MachineState *ms)
      */
     {
         DeviceState *gicdev = qdev_new("arm-gicv3"); /* concrete GICv3 class */
+        m_gicdev = gicdev;
         SysBusDevice *gicbus = SYS_BUS_DEVICE(gicdev);
         QList *rc = qlist_new();
 
@@ -1256,19 +1381,47 @@ static void rk3588_reh_init(MachineState *ms)
         qdev_prop_set_array(gicdev, "redist-region-count", rc);
         sysbus_realize_and_unref(gicbus, &error_fatal);
         sysbus_mmio_map(gicbus, 0, 0xfe600000ULL);
+        /* GIC-600AE: NS+secure frames interleaved, 128 KiB per core.
+         * The vendor dtb's 1 MiB GICR reg cell = 8 cores x 0x20000, so
+         * the QEMU device layout IS the silicon layout (an earlier
+         * 64K-stride alias remap here was based on a misreading of the
+         * secondary-boot fault: the real mismatch was mp-affinity, see
+         * the cpu loop below).
+         */
         sysbus_mmio_map(gicbus, 1, 0xfe680000ULL);
 
-        /* GIC outputs -> CPU inputs; timer/maintenance PPIs left unwired
-         * (boot loaders poll arch timers; Linux-level use is out of scope) */
-        for (i = 0; i < ms->smp.cpus; i++) {
-            DeviceState *cpudev = DEVICE(qemu_get_cpu(i));
-            sysbus_connect_irq(gicbus, i, qdev_get_gpio_in(cpudev, ARM_CPU_IRQ));
-            sysbus_connect_irq(gicbus, i + ms->smp.cpus,
-                               qdev_get_gpio_in(cpudev, ARM_CPU_FIQ));
-            sysbus_connect_irq(gicbus, i + 2 * ms->smp.cpus,
-                               qdev_get_gpio_in(cpudev, ARM_CPU_VIRQ));
-            sysbus_connect_irq(gicbus, i + 3 * ms->smp.cpus,
-                               qdev_get_gpio_in(cpudev, ARM_CPU_VFIQ));
+        /*
+         * GIC outputs -> CPU inputs + per-CPU PPI inputs (generic timer),
+         * matching the vendor dtb timer node: PPI encodings 14/13/11/10
+         * -> INTIDs 30 (NS phys), 29 (S phys), 27 (virt), 26 (NS EL2 phys).
+         * gicv3_set_irq gpio numbering: SPIs [0..N-32), then
+         * (N-32) + cpu*32 + intid for PPIs (see hw/intc/arm_gicv3.c).
+         */
+        {
+            int ppi_base = 992 - 32;
+            for (i = 0; i < ms->smp.cpus; i++) {
+                DeviceState *cpudev = DEVICE(qemu_get_cpu(i));
+
+                sysbus_connect_irq(gicbus, i, qdev_get_gpio_in(cpudev, ARM_CPU_IRQ));
+                sysbus_connect_irq(gicbus, i + ms->smp.cpus,
+                                   qdev_get_gpio_in(cpudev, ARM_CPU_FIQ));
+                sysbus_connect_irq(gicbus, i + 2 * ms->smp.cpus,
+                                   qdev_get_gpio_in(cpudev, ARM_CPU_VIRQ));
+                sysbus_connect_irq(gicbus, i + 3 * ms->smp.cpus,
+                                   qdev_get_gpio_in(cpudev, ARM_CPU_VFIQ));
+                qdev_connect_gpio_out(cpudev, GTIMER_PHYS,
+                                      qdev_get_gpio_in(gicdev,
+                                          ppi_base + i * 32 + 30));
+                qdev_connect_gpio_out(cpudev, GTIMER_VIRT,
+                                      qdev_get_gpio_in(gicdev,
+                                          ppi_base + i * 32 + 27));
+                qdev_connect_gpio_out(cpudev, GTIMER_HYP,
+                                      qdev_get_gpio_in(gicdev,
+                                          ppi_base + i * 32 + 26));
+                qdev_connect_gpio_out(cpudev, GTIMER_SEC,
+                                      qdev_get_gpio_in(gicdev,
+                                          ppi_base + i * 32 + 29));
+            }
         }
     }
 
@@ -1280,13 +1433,25 @@ static void rk3588_reh_init(MachineState *ms)
     sysbus_mmio_map(SYS_BUS_DEVICE(sdhci), 0, 0xfe2e0000ULL);
     {
         SysBusDevice *sbd = SYS_BUS_DEVICE(sdhci);
-        sysbus_connect_irq(sbd, 0,
-                           qemu_allocate_irqs(sink_irq, NULL, 1)[0]);
+        if (m_gicdev) {
+            /* dts mmc@fe2e0000: <GIC_SPI 205 ..> -> model gpio idx
+             * intid-32 = 205 (kernel sdhci is interrupt driven; SPL-era
+             * poll flow is unaffected because the status bit path is
+             * shared). */
+            sysbus_connect_irq(sbd, 0,
+                               qdev_get_gpio_in(m_gicdev, 205));
+        } else {
+            sysbus_connect_irq(sbd, 0,
+                               qemu_allocate_irqs(sink_irq, NULL, 1)[0]);
+        }
     }
 
     dinfo = drive_get(IF_NONE, 0, 0);
     if (dinfo) {
-        card = qdev_new(TYPE_SD_CARD);
+        /* eMMC behind the vendor host: MMC proto card (5.10 kernel
+         * mmc core attaches via CMD1/SEND_EXT_CSD; SPL-era SD-init
+         * sequence stays accepted by the same device). */
+        card = qdev_new("sd-card-mmc");
         qdev_prop_set_drive_err(card, "drive",
                                 blk_by_legacy_dinfo(dinfo), &error_fatal);
         qdev_realize_and_unref(card, qdev_get_child_bus(sdhci, "sd-bus"),
