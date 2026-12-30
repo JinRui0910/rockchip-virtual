@@ -237,3 +237,19 @@ ext4 directory-checksum problem in the test rootfs:
   ("Secure Storage TA" lookup -> 0xffff000f SECURITY).  Reset the model's
   RPMB state together with the REE FS (scripts/optee-rpmb-key.py resets data
   and counter) before a fresh run.
+
+Follow-up (2026-12-30, eleventh pass) — ext4 dir checksum deep dive:
+- The test rootfs is ext4 with metadata_csum (block 4096, inode 256).  The
+  /usr/lib/optee_armtz directory block (single 4096-byte block, inode 28971)
+  does contain a valid checksum tail: at offset 4084
+  "00 00 00 00 0c 00 00 de 83 57 95 8c" (det_reserved_zero1=0,
+  det_rec_len=12, det_reserved_zero2=0, det_reserved_ft=0xde, checksum
+  0x8c955783); the test image's rootfs_a contains the identical block (md5
+  match with /tmp/rootfs-rb.img).
+- The guest kernel's ext4 verify (fs/ext4/namei.c ext4_dirblock_csum_verify ->
+  get_dirent_tail) nevertheless logs "No space for directory leaf checksum"
+  for that inode, i.e. its tail lookup fails although the on-disk tail looks
+  right; an earlier rbtest run (before the host-side edits/e2fsck) could list
+  the directory and read the TA files.  The guest 5.10 vendor ext4 code path
+  and the metadata_csum/i_csum_seed handling is the next thing to check -
+  or avoid the guest reading host-edited ext4 directories altogether.

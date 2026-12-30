@@ -341,6 +341,14 @@ Sample sessions are in `evidence/otp-monitor.log` and
     build; and a tmpfs fs-parent for tee-supplicant (`-f /tmp`) lets the REE
     FS work with a RO rootfs.  Note the RPMB data and the REE FS hash are a
     matched pair - reset the model RPMB (optee-rpmb-key.py) with the REE FS.
+  - **ext4 dir-checksum deep dive**: the test rootfs is ext4 with
+    metadata_csum; the /lib/optee_armtz block does have a valid checksum tail
+    at offset 4084 (00 00 00 00 0c 00 00 de 83 57 95 8c) and the image's
+    rootfs_a has the identical block, yet the guest ext4 still logs "No space
+    for directory leaf checksum" for that inode (its get_dirent_tail fails).
+    The earlier rbtest run (before host edits/e2fsck) could read the
+    directory.  Next: check the vendor 5.10 ext4 checksum/metadata_csum_seed
+    handling, or avoid guest reads of host-edited ext4 directories.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
