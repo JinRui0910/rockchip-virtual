@@ -269,3 +269,20 @@ is the remaining blocker:
   the core (ldelf_syscall_copy_from_bin(dst, offs, n, handle)) is consistent,
   so suspect the copy_section_headers path / the ta-bin offset base
   (handle->offs vs e_shoff).
+
+Follow-up (2026-12-30, thirteenth pass) — ldelf reads the TA's PT_DYNAMIC as
+all zeros:
+- Instrumented ldelf/ta_elf.c (temporarily, via the product optee
+  do_compile.sh step; reverted): the failing check is in
+  add_deps_from_segment(), not e64_save_symtab().  It calls
+  read_dyn(elf, addr=0x14000, n) for the PT_DYNAMIC (memsz 0x110, 17
+  entries) and gets tag=0/val=0 for every entry, so str_tab stays NULL and
+  check_range() reports ".dynstr/STRTAB 0x0 out of range".
+  load_addr is 0x4008a000, so the read address is 0x4009e000, i.e. the RW
+  LOAD segment (offset 0x15000, vaddr 0x14000, filesz 0x5e4, memsz 0x7e98)
+  is not populated where addr + load_addr points after populate_segments()
+  (the dynamic section's real contents are 0x13a20/0x3a20...).
+- This is the remaining blocker for loading the TA: the ldelf's segment
+  population / address layout for this TA build (pad_begin/ASLR, offset base,
+  or the map_zi + copy path) needs to be checked.  Standard optee build
+  restored.

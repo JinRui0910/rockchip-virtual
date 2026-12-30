@@ -355,6 +355,14 @@ Sample sessions are in `evidence/otp-monitor.log` and
     "check_range:241 .dynstr/STRTAB 0x0 out of range" -> 0xffff0005.  The
     ldelf/core copy syscall argument order is consistent; suspect
     copy_section_headers / the ta-bin offset base (handle->offs vs e_shoff).
+  - **ldelf reads PT_DYNAMIC as zeros**: instrumented ldelf shows the failing
+    check is in add_deps_from_segment(): read_dyn(elf, 0x14000, n) on the
+    PT_DYNAMIC (memsz 0x110, 17 entries) returns tag=0/val=0, so str_tab stays
+    NULL -> check_range ".dynstr/STRTAB 0x0".  load_addr=0x4008a000 so it reads
+    0x4009e000 (the RW LOAD segment: offset 0x15000, vaddr 0x14000, filesz
+    0x5e4, memsz 0x7e98) which isn't populated at addr+load_addr after
+    populate_segments().  Remaining blocker: the ldelf segment population /
+    address layout for this TA (pad_begin/ASLR, offset base, map_zi+copy).
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
