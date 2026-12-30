@@ -264,6 +264,29 @@ Sample sessions are in `evidence/otp-monitor.log` and
     TEE origin): OP-TEE's tee_ta_open_session "deadlock avoided" path because
     the TA context is already busy.  Next: why the TA ctx is busy / why the
     TA load never asks the supplicant for the TA binary.
+  - **OP-TEE trace (CFG_EARLY_CONSOLE=y) - real cause of the BUSY**: the
+    rockchip platform console is off by default, so earlier verbose OP-TEE
+    builds printed nothing.  With CFG_TEE_CORE_LOG_LEVEL=4 +
+    CFG_EARLY_CONSOLE=y the trace shows the chain: the platform's strong
+    `tee_otp_get_hw_unique_key()` (platform_rk3588.c) reads the HUK from the
+    **OTP at word 0x104** and, if empty, generates one with the secure TRNG
+    (0xfe200000, unmodelled here) and persists it.  An empty OTP -> TRNG poll
+    timeout -> TEE_ERROR_BUSY in `RPMB INIT: Deriving key` -> TA session open
+    BUSY.  So the earlier CFG_INSECURE=y HUK=0 assumption was wrong for this
+    platform.  `scripts/optee-rpmb-key.py` now reads/provisions the OTP HUK
+    (0x104..0x107, default 00112233...eeff) and derives with the CID the
+    OP-TEE/supplicant actually sees (kernel sysfs
+    fe014e4d4d4330344742c8f6552a6115, not the sd model's aa5859...).
+  - **next: kernel RPMB chardev path**: with the HUK provisioned, the OP-TEE
+    derives the key ("RPMB: Using generated key") and sends the legacy
+    write-counter read (RPC 0x1, cmd=0x0, frame type 0x0002) to
+    tee-supplicant, but the card model never sees the request and the
+    supplicant gets a response frame with result 0x0007 (key not programmed)
+    -> OP-TEE "Auth key not yet written" -> CFG_RPMB_WRITE_KEY unset ->
+    session open fails with 0xF0100003 (STORAGE_NOT_AVAILABLE).  Need to
+    find what the kernel's /dev/mmcblk0rpmb char device does with the
+    ioctl frames.  (The OP-TEE verbose/console build was a test variation;
+    the product tmp build and FIT were restored to the standard config.)
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
