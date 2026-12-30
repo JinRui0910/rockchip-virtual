@@ -7,11 +7,18 @@ platform HUK and the eMMC CID:
     key = HMAC-SHA256(key=HUK, msg=CID with CID byte 9 (PRV) and byte 15 (CRC)
                       zeroed)
 
-For this product build the OP-TEE config has CFG_INSECURE=y and
-CFG_CORE_HUK_SUBKEY_COMPAT=y, so:
-  * tee_otp_get_hw_unique_key() returns 16 zero bytes (the weak stub), and
-  * the HUK_SUBKEY_RPMB compat path does not mix in the usage word.
-=> key = HMAC-SHA256(b"\\0"*16, CID_masked).
+NOTE: the rockchip platform overrides tee_otp_get_hw_unique_key()
+(platform_rk3588.c): the HUK comes from the OTP at word index 0x104 (4 words),
+and if those words are empty the platform generates a HUK with the secure
+TRNG (0xfe200000, not modelled in the rehearsal) and persists it into the
+OTP.  An empty OTP therefore makes the RPMB key derivation fail with
+TEE_ERROR_BUSY.  This tool provisions a HUK into the OTP and derives the key
+from it.  CFG_CORE_HUK_SUBKEY_COMPAT=y keeps the RPMB derivation a plain
+HMAC-SHA256(HUK, CID[9]=CID[15]=0).
+
+CID: the OP-TEE takes the CID from tee-supplicant (Linux mmc sysfs
+/sys/class/mmc_host/mmc0/mmc0:0001/cid), observed as
+fe014e4d4d4330344742c8f6552a6115 for the rehearsal eMMC.
 
 The eMMC RPMB key is one-time programmable; this tool is the model's
 "factory provisioning" step: it writes the key (and optionally resets the
@@ -37,6 +44,12 @@ RPMB_MAGIC = b"RPMBREH1"
 # PRV 0x01, PSN deadbeef, MDT 2006/2, CRC7).  The Linux mmc core reports these
 # raw bytes (same order) to tee-supplicant via sysfs.
 MODEL_CID = bytes.fromhex("aa585951454d552101deadbeef00620d")
+# CID the Linux mmc sysfs reports to tee-supplicant for the rehearsal eMMC
+# (OP-TEE trace: rpmb_set_dev_info DHEXDUMP).
+OPTI_CID = bytes.fromhex("fe014e4d4d4330344742c8f6552a6115")
+OTP_PATH = os.path.join(ROOT, "imgs/otp.bin")
+HUK_OTP_WORD = 0x104          # ROCKCHIP_OTP_HUK_INDEX (4 words)
+DEFAULT_HUK = bytes.fromhex("00112233445566778899aabbccddeeff")
 # OP-TEE's built-in test key (CFG_RPMB_TESTKEY=y), for reference only
 OPTE_TESTKEY = bytes([
     0xD3, 0xEB, 0x3E, 0xC3, 0x6E, 0x33, 0x4C, 0x9F,
@@ -75,13 +88,38 @@ def load_state(path):
     }
 
 
+def read_otp_huk(path):
+    try:
+        b = open(path, "rb").read()
+    except OSError:
+        return None
+    off = HUK_OTP_WORD * 4
+    if len(b) < off + 16:
+        return None
+    return b[off:off + 16]
+
+
+def write_otp_huk(path, huk):
+    b = bytearray(open(path, "rb").read())
+    off = HUK_OTP_WORD * 4
+    if len(b) < off + 16:
+        sys.exit("%s too small for the OTP HUK words" % path)
+    b[off:off + 16] = huk
+    open(path, "wb").write(bytes(b))
+
+
 def main():
     ap = argparse.ArgumentParser(description="provision the eMMC RPMB key for OP-TEE")
     ap.add_argument("--rpmb", default=os.path.join(ROOT, "imgs/rpmb.bin"))
-    ap.add_argument("--cid", default=MODEL_CID.hex(),
-                    help="eMMC CID hex (default: the rehearsal card's CID)")
-    ap.add_argument("--huk", default="00" * 16,
-                    help="platform HUK hex (default: 16 zero bytes, CFG_INSECURE=y)")
+    ap.add_argument("--cid", default=OPTI_CID.hex(),
+                    help="eMMC CID as seen by tee-supplicant")
+    ap.add_argument("--otp", default=OTP_PATH,
+                    help="OTP state file (imgs/otp.bin; HUK at word 0x104)")
+    ap.add_argument("--huk", default=None,
+                    help="HUK hex (default: read from the OTP; if empty, "
+                         "provision a default rehearsal HUK)")
+    ap.add_argument("--provision-huk", action="store_true",
+                    help="(re)write the HUK into the OTP state file")
     ap.add_argument("--testkey", action="store_true",
                     help="use OP-TEE's CFG_RPMB_TESTKEY instead of the HUK derivation")
     ap.add_argument("--keep-data", action="store_true",
@@ -91,15 +129,30 @@ def main():
     args = ap.parse_args()
 
     cid = bytes.fromhex(args.cid)
+    otp_huk = read_otp_huk(args.otp)
+    if args.huk is not None:
+        huk = bytes.fromhex(args.huk)
+        if args.provision_huk:
+            write_otp_huk(args.otp, huk)
+            print("OTP: provisioned HUK into %s at word 0x%x" %
+                  (args.otp, HUK_OTP_WORD))
+    elif otp_huk is not None and otp_huk != b"\0" * 16:
+        huk = otp_huk
+    else:
+        huk = DEFAULT_HUK
+        write_otp_huk(args.otp, huk)
+        print("OTP: HUK words were empty; provisioned the rehearsal HUK into "
+              "%s at word 0x%x" % (args.otp, HUK_OTP_WORD))
     if args.testkey:
         key = OPTE_TESTKEY
         src = "OP-TEE CFG_RPMB_TESTKEY"
     else:
-        key = derive_key(bytes.fromhex(args.huk), cid)
-        src = "HUK-derived (HMAC-SHA256(HUK, CID[9]=CID[15]=0))"
+        key = derive_key(huk, cid)
+        src = "HUK-derived (HMAC-SHA256(OTP HUK, CID[9]=CID[15]=0))"
 
     if args.show:
         print("OP-TEE RPMB key (%s)" % src)
+        print("  OTP HUK: %s" % huk.hex())
         print("  CID  : %s" % cid.hex())
         print("  key  : %s" % key.hex())
         st = load_state(args.rpmb)

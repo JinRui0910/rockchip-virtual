@@ -114,3 +114,36 @@ Follow-up (2026-12-30, fifth pass) — supplicant RPC trace at the TA open:
   To investigate next: why the TA ctx is busy / why the TA load does not ask
   the supplicant (LOAD_TA RPC) - check OP-TEE's user_ta init/load path and the
   storage init that runs inside the open session.
+
+Follow-up (2026-12-30, sixth pass) — OP-TEE trace, real cause of TEE_ERROR_BUSY:
+- OP-TEE's trace was invisible because the rockchip platform's console is
+  off by default (CFG_EARLY_CONSOLE=n).  Adding
+  CFG_TEE_CORE_LOG_LEVEL=4 + CFG_EARLY_CONSOLE=y (base 0xfea00000, 115200)
+  to the optee build makes D/TC / I/TC / E/TC lines appear on the serial.
+- Trace showed the real chain:
+    E/TC ... tee_fs_init_key_manager: Secure storage will not be available
+    D/TC ... legacy_rpmb_init: Trying legacy RPMB init / Syncing device info
+    D/TC ... rpmb_set_dev_info: RPMB size is 2*128 KB, CID fe014e4d4d4330344742c8f6552a6115
+    D/TC ... legacy_rpmb_init: RPMB INIT: Deriving key
+    E/TC ... legacy_rpmb_init: Deriving key failed with error 0xffff000d
+  The platform overrides tee_otp_get_hw_unique_key() (platform_rk3588.c):
+  the HUK is read from the OTP at word index 0x104 (4 words), and if empty
+  it is generated from the secure TRNG (0xfe200000, not modelled) and then
+  persisted into the OTP.  Empty OTP + unmodelled TRNG -> poll timeout ->
+  TEE_ERROR_BUSY -> key derivation fails -> TA session open returns BUSY.
+  (The earlier "HUK = zeros because CFG_INSECURE=y" assumption was wrong for
+  this platform: the strong rockchip override wins.)
+- Provisioned a HUK into the OTP (words 0x104..0x107, default
+  00112233445566778899aabbccddeeff) and re-derived the RPMB key with the CID
+  the OP-TEE/supplicant actually uses (the kernel sysfs CID
+  fe014e4d4d4330344742c8f6552a6115): key = 396f7e66...4b0573
+  (scripts/optee-rpmb-key.py now reads the OTP HUK and uses that CID).
+- With that the OP-TEE key derivation works ("RPMB: Using generated key") and
+  the legacy write-counter read RPC reaches the supplicant (RPC 0x1,
+  cmd=0x0, "Req: 1 frame(s) of type 0x0002", rsp 512).  But the card model
+  never sees the request (temporary RPMB-REQ/RES debug prints absent) and
+  the supplicant gets a response frame with result 0x0007 (key not
+  programmed): OP-TEE logs "Auth key not yet written" -> CFG_RPMB_WRITE_KEY
+  unset -> session open fails with 0xF0100003 (STORAGE_NOT_AVAILABLE).
+  Next: the kernel RPMB chardev (/dev/mmcblk0rpmb) ioctl path - the
+  supplicant's DATA_REQ frames do not reach the card through the kernel.
