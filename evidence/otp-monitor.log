@@ -1,0 +1,24 @@
+watching: OTP=imgs/otp.bin  RPMB=imgs/rpmb.bin   (Ctrl-C to stop)
+legend: OPEN/ACCESS/CLOSE_NOWRITE = file read; MODIFY/CLOSE_WRITE = in-place write;
+        dir MOVED_TO <name> = atomic replace by g_file_set_contents (<name>.XXXXXX temp then rename)
+[16:35:52] OTP  imgs/otp.bin                 OPEN
+[16:35:52] OTP  imgs/otp.bin                 CLOSE_NOWRITE
+[16:35:52] RPMB imgs/rpmb.bin                OPEN
+[16:35:52] RPMB imgs/rpmb.bin                ACCESS
+[16:35:52] RPMB imgs/rpmb.bin                CLOSE_NOWRITE
+[16:36:12] OTP  imgs/otp.bin                 OPEN
+[16:36:12] OTP  imgs/otp.bin                 ACCESS
+[16:36:12] OTP  imgs/otp.bin                 CLOSE_NOWRITE
+[16:36:12] OTP  imgs/otp.bin                 OPEN
+[16:36:12] OTP  imgs/otp.bin                 MODIFY
+[16:36:12] OTP  imgs/otp.bin                 MODIFY
+[16:36:12] OTP  imgs/otp.bin                 CLOSE_WRITE
+    word[0x301]: 00000000 -> 11223344   NS: chip id bytes 0..3 (nvmem id@7)
+[16:36:13] OTP  imgs/otp.bin                 OPEN
+[16:36:13] OTP  imgs/otp.bin                 ACCESS
+[16:36:13] OTP  imgs/otp.bin                 CLOSE_NOWRITE
+[16:36:13] OTP  imgs/otp.bin                 OPEN
+[16:36:13] OTP  imgs/otp.bin                 MODIFY
+[16:36:13] OTP  imgs/otp.bin                 MODIFY
+[16:36:13] OTP  imgs/otp.bin                 CLOSE_WRITE
+    word[0x301]: 11223344 -> 00000000   NS: chip id bytes 0..3 (nvmem id@7)

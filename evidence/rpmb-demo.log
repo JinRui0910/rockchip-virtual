@@ -4,7 +4,7 @@
 ## Checking atf-3 0xff100000 ... sha256(d2bc37840b...) + OK
 ## Checking optee 0x08400000 ... sha256(0b371d8b3d...) + OK
 Jumping to U-Boot(0x00200000) via ARM Trusted Firmware(0x00040000)
-Total: 994.568/996.476 ms
+Total: 990.855/992.738 ms
 
 NOTICE:  BL31: v2.13.0(release):76456b9-dirty
 NOTICE:  BL31: Built : 14:51:03, Dec 25 2026

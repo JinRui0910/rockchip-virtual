@@ -16,6 +16,7 @@ hw/ include/     repo-of-truth copies of the new machine/device sources
 scripts/         mkqidb.py  QIDB container builder (our stand-in for vendor LDR)
                mkemmc.py   sparse 8 GiB eMMC image w/ GPT+partitions per parameter.txt
                run.sh      boot invocation
+               otp-rpmb-monitor.py  decode/watch the OTP + RPMB persistent files
 imgs/ logs/      generated artifacts (gitignored)
 ```
 
@@ -99,6 +100,41 @@ then `scripts/mkemmc.py --idb imgs/qidb.bin --uboot <abpack>/uboot-ab*.img`.
 `uboot-ab-nooptee.img` variant (FIT minus optee node) exists to isolate the BL31↔BL32 leg;
 with it, BL31 v2.13 banner appears and control hands to U-Boot proper (currently the chain
 stops *inside* proper — see STATUS).
+
+### Watching the two persistent files (learning tool)
+
+`scripts/otp-rpmb-monitor.py` decodes and live-monitors the two host files the
+machine keeps for its non-volatile state:
+
+* `imgs/otp.bin` — 4 KiB OTP fuse array (0x400 LE u32 words; word[8] low byte
+  0xff = secure-boot enable, words 0x270..0x277 = QIDB pubkey fingerprint,
+  words 0x300..0x3FF = non-secure area)
+* `imgs/rpmb.bin` — eMMC RPMB state: 512-byte header (`RPMBREH1`, BE
+  version/data-size/write-counter/key_set, 32-byte auth key) + the 2 MiB RPMB
+  data area (8192 × 256-byte blocks)
+
+```
+scripts/otp-rpmb-monitor.py show --data 1     # decode current content
+scripts/otp-rpmb-monitor.py watch             # live events + decoded diffs
+scripts/otp-rpmb-monitor.py watch --poll      # fallback if inotify is absent
+```
+
+How to read the watch output:
+
+* `OPEN` / `ACCESS` / `CLOSE_NOWRITE` on a file = a process read it.  At QEMU
+  start the model `mmap()`s `imgs/otp.bin` (OPEN + CLOSE_NOWRITE) and
+  `read()`s `imgs/rpmb.bin` (OPEN + ACCESS + CLOSE_NOWRITE).
+* `MODIFY` / `CLOSE_WRITE` on the file = in-place write (e.g. `burn-fuse.py`).
+* directory `tmp-file <name>.XXXXXX` + `MOVED_TO <name>` = the atomic save
+  used by the QEMU models: `g_file_set_contents()` writes a temp file and
+  renames it over the target.  The monitor prints which fuse words / RPMB
+  header fields / data blocks changed, and re-arms its file watch after the
+  inode is replaced.
+* the monitor detaches its own file watch while snapshotting, so its own
+  reads are not reported.
+
+Sample sessions are in `evidence/otp-monitor.log` and
+`evidence/rpmb-monitor.log`.
 
 ## STATUS (M-ladder)
 

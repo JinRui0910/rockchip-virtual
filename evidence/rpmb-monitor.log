@@ -1,0 +1,26 @@
+watching: OTP=imgs/otp.bin  RPMB=/tmp/reh-rpmb-demo.bin   (Ctrl-C to stop)
+legend: OPEN/ACCESS/CLOSE_NOWRITE = file read; MODIFY/CLOSE_WRITE = in-place write;
+        dir MOVED_TO <name> = atomic replace by g_file_set_contents (<name>.XXXXXX temp then rename)
+    (RPMB file deleted)
+[16:36:17] dir            /tmp/reh-rpmb-demo.bin                   DELETE
+[16:36:17] OTP  imgs/otp.bin                 OPEN
+[16:36:17] OTP  imgs/otp.bin                 CLOSE_NOWRITE
+[16:36:19] tmp-file       /tmp/reh-rpmb-demo.bin.HEEG13            CREATE
+[16:36:19] tmp-file       /tmp/reh-rpmb-demo.bin.HEEG13            MODIFY
+    (RPMB state file appeared: write counter=0 key_set=1 key=1111111111111111111111111111111111111111111111111111111111111111)
+[16:36:19] tmp-file       /tmp/reh-rpmb-demo.bin.HEEG13            MODIFY
+[16:36:19] tmp-file       /tmp/reh-rpmb-demo.bin.HEEG13            CLOSE_WRITE
+[16:36:19] tmp-file       /tmp/reh-rpmb-demo.bin.HEEG13            MOVED_FROM
+[16:36:19] atomic-replace /tmp/reh-rpmb-demo.bin                   MOVED_TO
+[16:36:20] tmp-file       /tmp/reh-rpmb-demo.bin.86V703            CREATE
+[16:36:20] tmp-file       /tmp/reh-rpmb-demo.bin.86V703            MODIFY
+[16:36:20] tmp-file       /tmp/reh-rpmb-demo.bin.86V703            MODIFY
+    write counter   : 0 -> 1
+    1 RPMB data block(s) changed: [0]
+      block 0: first diff at +0x00  00 -> d4
+[16:36:20] tmp-file       /tmp/reh-rpmb-demo.bin.86V703            CLOSE_WRITE
+[16:36:20] tmp-file       /tmp/reh-rpmb-demo.bin.86V703            MOVED_FROM
+[16:36:20] atomic-replace /tmp/reh-rpmb-demo.bin                   MOVED_TO
+[16:36:23] RPMB /tmp/reh-rpmb-demo.bin       OPEN
+[16:36:23] RPMB /tmp/reh-rpmb-demo.bin       ACCESS
+[16:36:23] RPMB /tmp/reh-rpmb-demo.bin       CLOSE_NOWRITE
