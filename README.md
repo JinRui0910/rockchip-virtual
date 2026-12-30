@@ -201,6 +201,19 @@ Sample sessions are in `evidence/otp-monitor.log` and
     global temp_original_part) or the rk_avb A/B path that now runs; needs a
     u-boot/product follow-up.  Parked: the E-chain regression (linuxdemo 13/13)
     must stay green, so the patch is not applied.
+  - **test-boot findings (rng-off dtb + sdhci timeouts)**: the RCU stalls seen
+    in long runtime tests are the rk_rng/hwrng kthread stuck in
+    pm_runtime_resume -> clk_bulk_prepare_enable: the rng node takes its clock
+    from an SCMI clk and the rehearsal secure firmware has no SCMI clock
+    server.  A test dtb with `rng@fe378000` disabled removes the stalls
+    (scripts/optee-rpmb-test/mk-rngoff-dtb.sh).  The remaining Linux blocker
+    is an intermittent sdhci "Timeout waiting for hardware interrupt" on
+    multi-block kernel reads (CMD18 with ACMD23, 8..32 blocks): the register
+    dump shows CC|TC already set, i.e. the model completed the transfer but
+    the guest did not complete the request (IRQSTAT not cleared by an ISR).
+    It shows up when a binary is exec'd from the rootfs (page-in readahead),
+    e.g. /bin/sleep right after starting tee-supplicant.  Also happens with
+    -smp 1 (the hang just moves to the next exec, no timeout dump).
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
