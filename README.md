@@ -166,6 +166,24 @@ Sample sessions are in `evidence/otp-monitor.log` and
     (the "factory" key-programming step; real eMMC keys are write-once).
     Derived key `c16bcb29…6d6aff0f`; verified the card accepts an authenticated
     `mmc rpmb` write/read with it in u-boot (counter 0→1, data read back).
+  - **supplicant / TA test kit** (`scripts/optee-rpmb-test/`): a libteec client
+    (rbtest.c: AVB TA WRITE/READ_ROLLBACK_INDEX + PERSIST_VALUE) and a minimal
+    init script (init=/rbtest.sh, root ro, /tmp on tmpfs) were built to drive
+    OP-TEE secure storage over RPMB in Linux.  tee-supplicant (optee_client
+    4.9.0) starts and /dev/tee0, /dev/teepriv0, /dev/mmcblk0rpmb all exist;
+    TEEC_InitializeContext succeeds.  The run is blocked by: (a) rootfs has no
+    supplicant/TAs (installed here from a local build into a rootfs copy), and
+    (b) the pre-existing guest-side PM/rng stall (rk_rng/hwrng thread stuck in
+    pm_runtime_resume -> RCU stall) plus intermittent sdhci "Timeout waiting
+    for hardware interrupt" on multi-block ACMD23 transfers (also seen in the
+    earlier rw-rootfs logs), which makes long Linux runs flaky; the systemd
+    boot of this rootfs also never reaches multi-user in the rehearsal
+    (waiting on /dev/ttyFIQ0 and the a588 data/ramoops units).  The u-boot side
+    does have a legacy RPMB RPC handler (OpteeRpcCmdRpmb, CONFIG_SUPPORT_EMMC_RPMB)
+    but its TEE client drops the RPC callback result in OpteeClientSMC.c, so
+    OP-TEE never sees the unsupported probe RPC as TEE_ERROR_NOT_IMPLEMENTED
+    and never falls back to the legacy path - the AVB TA's storage call at
+    boot fails before Linux (no RPMB traffic, imgs/rpmb.bin unchanged).
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private
