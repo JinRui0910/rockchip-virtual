@@ -214,6 +214,19 @@ Sample sessions are in `evidence/otp-monitor.log` and
     It shows up when a binary is exec'd from the rootfs (page-in readahead),
     e.g. /bin/sleep right after starting tee-supplicant.  Also happens with
     -smp 1 (the hang just moves to the next exec, no timeout dump).
+  - **where the supplicant test actually hangs**: with the rng-off dtb the
+    first Linux-side TEE call is the blocker.  Opening /dev/teepriv0 makes the
+    kernel's optee_open() queue the optee_bus_scan workqueue
+    (PTA_CMD_GET_DEVICES_SUPP); that kworker then blocks forever inside the
+    TEE call (rcu stall dump: "Workqueue: optee_bus_scan optee_bus_scan",
+    task:kworker/1:2 state:R) - the vCPU spins inside the SMC, OP-TEE never
+    returns.  The earlier kernel-side TEE calls (optee_probe,
+    PTA_CMD_GET_DEVICES) had worked, so secure world is responsive until the
+    supplicant's open.  The sdhci timeouts (CC|TC set) are an intermittent
+    separate symptom seen when a vCPU is stuck.  Next: try booting Linux
+    without the u-boot boot_android/vbootkey TEE calls (u-boot shell
+    "run distro_bootcmd") to check whether the parked u-boot RPC-result bug
+    leaves secure world wedged for the SUPP enumeration.
   - **rehearsal boot-flow fix**: rebuilding u-boot restored the stock product
     bootcmd (evb_rk3588.h -> `RKIMG_BOOTCOMMAND`: boot_android; boot_fit;
     bootrkp; run distro_bootcmd) — the earlier rehearsal-private

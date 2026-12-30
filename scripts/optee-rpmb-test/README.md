@@ -33,3 +33,22 @@ Current blockers hit during the test (2026-12-30):
    ACMD23 transfers (also seen in earlier rw-rootfs logs).  The systemd boot of
    this rootfs does not reach multi-user in the rehearsal (jobs waiting for
    /dev/ttyFIQ0 and the a588 data/ramoops units).
+
+Follow-up (2026-12-30, second pass) — where the supplicant test actually hangs:
+- rng-off test dtb (mk-rngoff-dtb.sh) removes the RCU stalls caused by the
+  rk_rng hwrng kthread blocking in an SCMI clock enable.
+- With that dtb the first Linux-side TEE call is the hang: when tee-supplicant
+  opens /dev/teepriv0, the kernel's optee_open() queues the optee_bus_scan
+  workqueue (PTA_CMD_GET_DEVICES_SUPP); that kworker blocks forever inside the
+  TEE call — serial shows "rcu: INFO: rcu_sched detected stalls" with
+  "Workqueue: optee_bus_scan optee_bus_scan", "task:kworker/1:2 state:R",
+  i.e. the vCPU is spinning inside the SMC to secure world (OP-TEE not
+  returning).  The earlier kernel probes (optee_probe, PTA_CMD_GET_DEVICES at
+  boot) had worked, so OP-TEE reacts before the supplicant's open.
+- The intermittent sdhci "Timeout waiting for hardware interrupt" seen in
+  some runs (CC|TC already set in the dump) is a separate symptom that shows
+  up when a vCPU is stuck; not the direct cause of this hang.
+- Not yet tried: booting Linux without the u-boot boot_android/vbootkey TEE
+  calls (e.g. via the u-boot shell "run distro_bootcmd") to see whether the
+  OP-TEE SUPP enumeration then works — this would tell whether the parked
+  u-boot RPC-result bug is what leaves secure world wedged.
