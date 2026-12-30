@@ -6,9 +6,10 @@ bl31-warmboot wake hook enabled, interrupts autoboot into the u-boot
 shell, and issues a real guest-side PSCI-style power write:
   mw 0xfd8d8014 0x00080008     (PMU2_CPU_AUTO_PWR_CON(1), sft-wakeup)
 then verifies via gdb that CPU#1 went from powered-off (halted, pc 0)
-to running at the bl31 warm-boot vector (platform_cpu_warmboot = 0x50000
-in the source tf-a 2.13 build; the hart parks in the warmboot WFE loop
-because no PSCI state is pending -- exactly what an unclaimed wake does).
+to running at the bl31 warm-boot vector (bl31-warmboot=0xff100000, the
+pmu_cpuson_entrypoint in the FIT atf sysram slice; it jumps to the generic
+warm entry in 0x50000..0x50200 and parks in the WFE loop because no PSCI
+state is pending -- exactly what an unclaimed wake does).
 
 Model-side rehearsal only.  Exit 0 = all markers PASS.
 """
@@ -79,7 +80,7 @@ def main():
     proc = subprocess.Popen(
         [QEMU,
          "-M", "rk3588-reh,bootrom-idb=imgs/qidb-patched.bin,"
-               "otp-file=imgs/otp.bin,bl31-warmboot=0x50000",
+               "otp-file=imgs/otp.bin,bl31-warmboot=0xff100000",
          "-gdb", f"tcp::{GDB_PORT}",
          "-cpu", "cortex-a55", "-smp", "4", "-m", "2048", "-nodefaults",
          "-display", "none", "-serial", f"unix:{SOCK},server,nowait",
@@ -149,6 +150,9 @@ def main():
         post = gdb_threads(GDB_PORT)
         st, pc = post.get(1, ("?", 0))
         ok["CPU#1 running post-wake"] = st == "running"
+        # entry is the 0xff100000 pmusram stub; it falls through to the
+        # generic warm entry (platform_cpu_warmboot 0x50000) with no PSCI
+        # state and parks in its WFE loop there
         ok["CPU#1 at warmboot vector"] = 0x50000 <= pc <= 0x50200
         ok["CPU#2/#3 still off"] = (post.get(2, ("halted",))[0] == "halted"
                                     and post.get(3, ("halted",))[0] == "halted")

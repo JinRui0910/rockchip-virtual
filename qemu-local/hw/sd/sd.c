@@ -1118,7 +1118,10 @@ static sd_rsp_type_t sd_cmd_SEND_TUNING_BLOCK(SDState *sd, SDRequest req)
 
 static sd_rsp_type_t sd_cmd_SET_BLOCK_COUNT(SDState *sd, SDRequest req)
 {
-        if (sd->spec_version < SD_PHY_SPECv3_01_VERS) {
+        /* eMMC (MMC proto) has no SD spec_version; ignore the SD 3.01
+         * gate for it (the card is seeded as eMMC 4.51). */
+        if (sd_proto(sd) != &sd_proto_mmc &&
+            sd->spec_version < SD_PHY_SPECv3_01_VERS) {
             return sd_cmd_illegal(sd, req);
         }
 
@@ -2343,6 +2346,11 @@ static const SDProto sd_proto_mmc = {
         [6]         = mmc_cmd_SWITCH,
         [8]         = mmc_cmd_CMD8,
         [13]        = mmc_cmd_SEND_STATUS,
+        /* eMMC supports CMD23 SET_BLOCK_COUNT (the 5.10 kernel uses it via
+         * the controller's Auto-CMD23 for every multi-block CMD18/CMD25 and
+         * then sends NO CMD12; without this the card never returns to
+         * transfer state and the following request is rejected). */
+        [23]        = sd_cmd_SET_BLOCK_COUNT,
     },
     .acmd = {
         /* ACMD41 (SD APP_OP_COND) is not eMMC: reject so hosts that

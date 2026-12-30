@@ -335,6 +335,26 @@ static void sdhci_send_command(SDHCIState *s)
     request.cmd = s->cmdreg >> 8;
     request.arg = s->argument;
 
+    /*
+     * RK3588-reh: Auto-CMD23.  When ACMD23 is set in the transfer mode
+     * and a data command is issued, the controller prepends CMD23
+     * (SET_BLOCK_COUNT) whose argument is the SDMA/Argument-2 register.
+     * The vendor 5.10 dwcmshc driver uses this (host->flags AUTO_CMD23,
+     * mrq->sbc) and does NOT send CMD12 after the transfer; the card
+     * returns to transfer state after the counted blocks.  Without this
+     * the card's multi_blk_cnt stayed 0 -> state stuck in
+     * receivingdata/sendingdata -> the next data command was rejected
+     * ("MMCCMD 25 receivingdata ... r -2") and the block layer reported
+     * "I/O error, dev mmcblk0 ... WRITE" (rootfs rw writes).
+     */
+    if ((s->trnmod & SDHC_TRNS_ACMD23) &&
+        (s->cmdreg & SDHC_CMD_DATA_PRESENT)) {
+        SDRequest r23;
+        uint8_t rsp23[16];
+        r23.cmd = 0x17; /* CMD23 SET_BLOCK_COUNT */
+        r23.arg = s->sdmasysad; /* Argument-2: block count written by the driver */
+        sdbus_do_command(&s->sdbus, &r23, rsp23);
+    }
     trace_sdhci_send_command(request.cmd, request.arg);
     rlen = sdbus_do_command(&s->sdbus, &request, response);
 

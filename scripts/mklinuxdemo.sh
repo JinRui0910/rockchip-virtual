@@ -4,8 +4,10 @@
 # source SPL (qidb-patched) + source unsigned FIT proper (abpack) +
 # boot_a ext4 carrying the vendor 5.10.226-kdev Image, rk3588-dc-a588 dtb
 # and a boot.scr that runs booti with rehearsal bootargs; rootfs_a gets the
-# product's prebuilt ext4 rootfs (deploy/rootfs.img).  Requires the scratch
-# pm_domains.c patch (panic->-EIO) applied and rebuilt Image.
+# product's prebuilt ext4 rootfs (deploy/rootfs.img) with rw mount (the
+# model implements sdhci Auto-CMD23 so rootfs writes work).  The kernel is
+# the unpatched vendor tree: the model PMU status reads keep the vendor
+# pm_domains driver mounting without its panic path.
 #
 # Model-side rehearsal artifact only.
 set -eu
@@ -22,7 +24,7 @@ WD=$(mktemp -d /tmp/reh-linuxfs.XXXX)
 cat > "$WD/boot.cmd" <<'EOF'
 echo "== RK3588-QEMU LINUX-DEMO: booti from ext4 boot_a =="
 mmc dev 0
-setenv bootargs "earlycon=uart8250,mmio32,0xfeb50000 console=ttyS0,115200 keep_bootcon cpuidle.off=1 debugfs=off irqchip.gicv3_pseudo_nmi=0 root=/dev/mmcblk0p4 rootwait ro"
+setenv bootargs "earlycon=uart8250,mmio32,0xfeb50000 console=ttyS0,115200 keep_bootcon cpuidle.off=1 debugfs=off irqchip.gicv3_pseudo_nmi=0 root=/dev/mmcblk0p4 rootwait rw"
 ext4load mmc 0:3 0x28000000 Image
 ext4load mmc 0:3 0x48000000 rk3588.dtb
 booti 0x28000000 - 0x48000000

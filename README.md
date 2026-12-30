@@ -134,20 +134,36 @@ stops *inside* proper — see STATUS).
     and the size at a stray offset; Linux `is_pmbr_valid()` requires
     starting_lba==1 and the GPT was then ignored → no partitions.  Fixed
     (start_lba=1, size=total-1).
-  - **boot_a recipe** (`scripts/mklinuxdemo.sh`): bootargs `cpuidle.off=1 ro`;
+  - **boot_a recipe** (`scripts/mklinuxdemo.sh`): bootargs `cpuidle.off=1 rw`;
     dtb is the lean 2-cpu one (`scripts/mkdtblean.py`: drops cpu@200..700,
     disables GPU/USB/PCIe/SATA/TSADC/VOP/RGA/..., drops chosen/bootargs —
     vendor booti appends it, which re-added console=ttyFIQ0 (double console =
-    interleaved evidence log) and `rw` (rootfs writes are not modelled; the
-    demo mounts ro — write path remains an open model gap).
-  - **kernel scratch**: the 5.10.226-kdev Image is built from the scratch tree
-    with `patches-suggested/0004-kernel-pm-domains-panic-to-eio.diff`
-    (vendor pm_domains panic → -EIO).  The model's PMU status words report
-    powered-up, so the panic path is not hit; the patch keeps the scratch
-    kernel usable as a suggested product fix (the repo is not touched).
-  - **Known remaining gap**: the replay of `rw` rootfs writes produces Buffer
-    I/O errors and dirties the ext4 journal, so the demo boots `ro` (the
-    image must be rebuilt with `mklinuxdemo.sh` after any rw experiment).
+    interleaved evidence log) and `rw`).
+  - **sdhci Auto-CMD23 (rw rootfs writes)**: the 5.10 dwcmshc driver sets
+    host->flags AUTO_CMD23 and relies on the controller to prepend CMD23
+    (`mrq->sbc`, block count in the Argument-2/SDMA register) before every
+    multi-block CMD18/CMD25, then sends NO CMD12 (a block-counted eMMC returns
+    to transfer state itself).  The QEMU model dropped the ACMD23 transfer-mode
+    bit (mask 0x37) and never implemented Auto-CMD23, and the MMC proto had no
+    CMD23 handler (`sd_cmd_SET_BLOCK_COUNT` also refused it on the SD spec_version
+    gate) — so after each write the card stayed in receivingdata, the next data
+    command was rejected (`MMCCMD 25 receivingdata ... r -2`), and rw rootfs
+    writes failed with `blk_update_request: I/O error, dev mmcblk0 ... WRITE` /
+    `EXT4-fs error`.  Model now keeps bits 0x08 (TRNMOD mask 0x3F), sends CMD23
+    with `sdmasysad` (Argument-2) before data commands when ACMD23 is set, and
+    accepts CMD23 on the MMC proto (multi_blk_cnt).  rw rootfs mount + systemd
+    writes are clean (no Buffer I/O errors).  Files: qemu/hw/sd/sdhci.c,
+    sdhci-internal.h, sd.c (tracked copies in qemu-local/hw/sd/).
+  - **kernel scratch**: the 5.10.226-kdev Image is built from the unpatched
+    vendor tree.  The model's PMU status reads default to 0xFFFFFFFF (domain
+    "powered up") with WO PMU2_CPU_AUTO_PWR_CON(n) reading 0, so the vendor
+    rockchip pm_domains driver never hits its panic_on_set_domain/idle path —
+    the former `patches-suggested/0004-kernel-pm-domains-panic-to-eio.diff`
+    workaround is retired (the model covers it).
+  - **pscidemo**: wake demo now uses the same `bl31-warmboot=0xff100000`
+    (pmu_cpuson_entrypoint in the FIT atf-3 sysram slice) as the Linux chain;
+    a manual AUTO_PWR_CON write wakes CPU#1 there with no PSCI state pending
+    (the demo asserts the new 0xff100000.. vector range).
 * **PMU power-status acks (2026-12-30, C-item quick win)**: tf-a
   `rockchip_nonboot_cpus_off()` (2.13 source AND the board 2.3 blob — the
   register contract is identical) polls SYSGRF 0xfd58c38c (big-CPU WFE

@@ -11,9 +11,9 @@ TSADC/VOP/RGA/... blocks.  Derive the dtb the E-stage boot_a uses:
     status = "disabled";
   * drop /chosen/bootargs: the vendor U-Boot booti concatenates the dtb
     bootargs after the env bootargs, so the board's "console=ttyFIQ0 ...
-    root=PARTUUID=... rw" re-enabled a second console (duplicated and
-    interleaved serial log -> flaky evidence markers) and overrode the
-    boot.scr's "rootwait ro" with rw (rootfs writes are not modelled).
+    root=PARTUUID=..." re-enabled a second console (duplicated and
+    interleaved serial log -> flaky evidence markers) and re-added a
+    conflicting root=PARTUUID=... argument.
 Everything is a pure text transform of `dtc -I dtb -O dts`, so the result
 is deterministic for a given dtc and input dtb.
 """
