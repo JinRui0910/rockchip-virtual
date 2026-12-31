@@ -8,7 +8,7 @@
 
 在 source 模式下可一路到 U-Boot proper，再到 Linux 用户态。本仓库是 **DC-A588 安全启动故事的排练主机**；**这里永远不会改真实设备的熔丝**——OTP 与 RPMB 都是模型状态文件（`imgs/otp.bin`、`imgs/rpmb.bin`）。
 
-基线：**原生 QEMU 8.2.2** 加上我们的 overlay（`qemu-local/`，以及仓库根目录里权威的机器/设备源码 `hw/`、`include/`）。
+基线：上游 **QEMU v8.2.2**（git 子模块 `qemu/`）；全部 QEMU 改动以 5 个补丁的形式放在 `patches/qemu/`。
 
 ## 状态一览
 
@@ -29,28 +29,36 @@
 
 ### 前置条件
 
-- `qemu/` 下准备好原生 QEMU 8.2.2 源码树（已被 gitignore，见下文）
+- `qemu/` git 子模块（上游 QEMU v8.2.2；`git submodule update --init --depth 1 qemu`）
 - 同级产品仓 `tmp/work/` 下的构建产物（source 模式 FIT、内核、rootfs），由 `scripts/mklinuxdemo.sh` 等脚本使用
 - python3
 
 ### 构建 QEMU
 
+`qemu/` 是指向上游 **QEMU v8.2.2**
+（`11aa0b1ff115b86160c4d37e7c37e6a6b13b77ea`）的 git 子模块；所有 QEMU 改动都在
+`patches/qemu/` 的补丁系列里（排练机、sOTP/OTPC 模型、GIC-600 TYPER 属性、sdhci
+修复 + Auto-CMD23、eMMC/RPMB 卡模型）。
+
 ```sh
-# 把 QEMU 8.2.2 解包到 qemu/，并按 qemu-local/pc-bios-stublist.txt 在 qemu/pc-bios/
-# 下创建空的占位 blob
+git submodule update --init --depth 1 qemu   # 拉取 QEMU v8.2.2（固定版本）
+bash scripts/qemu-prepare.sh                 # 复位 qemu/ 并应用 patches/qemu/*.patch
 cd qemu
 ./configure --target-list=aarch64-softmmu --disable-docs --disable-gtk \
             --disable-sdl --disable-vnc --disable-werror --disable-capstone
 cd ..
-# overlay：qemu-local/ 是直接在 QEMU 树里改过的文件的镜像；仓库根目录的 hw/、include/
-# 是机器/OTPC 源码的权威版本
-cp -r qemu-local/hw/* qemu/hw/
-cp -r qemu-local/include/* qemu/include/
-cp hw/arm/rk3588_reh.c qemu/hw/arm/
-cp hw/misc/rockchip_otpc.c qemu/hw/misc/
-cp include/hw/misc/rockchip_otpc.h qemu/include/hw/misc/
 ninja -C qemu/build qemu-system-aarch64
 ```
+
+改了补丁后重新运行 `scripts/qemu-prepare.sh`：它会复位受跟踪文件并删除上次打补丁
+产生的文件（`qemu/build` 不受影响）。补丁是 `git format-patch` 格式，也可以用
+`git -C qemu am ../patches/qemu/*.patch`。系列说明见 `patches/qemu/README.md`；
+也可以用 Ubuntu `+ds` tarball 代替子模块，但它的 `pc-bios` 去掉了 edk2 blob——
+`configure` 前按 `patches/qemu/pc-bios-stublist.txt` 建空占位文件即可。
+
+打完补丁后，子模块会显示 modified/untracked content（补丁打在它的工作树里）——
+这是预期的；`git -C qemu checkout -- . && git -C qemu clean -fd -- hw include`
+可以把 v8.2.2 树复位到干净状态而不动 `qemu/build`。
 
 ### 构建镜像
 
@@ -94,8 +102,9 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 | 路径 | 内容 |
 | --- | --- |
 | `hw/`、`include/` | 权威的机器（`rk3588_reh.c`）与 OTPC 模型（`rockchip_otpc.c` / `.h`） |
-| `qemu-local/` | 直接在 QEMU 树里改过的文件的镜像：机器/OTPC 注册、GICv3 属性补丁、sdhci/sd 修复、`pc-bios` 占位清单 |
-| `scripts/` | QIDB/eMMC 镜像构建、演示运行器、OTP/RPMB 监视器、`burn-fuse.py`、`optee-rpmb-key.py`、`optee-rpmb-test/` |
+| `qemu/` | git 子模块：上游 QEMU v8.2.2（固定版本）+ `qemu/build`（已忽略） |
+| `patches/qemu/` | 全部 QEMU 改动，5 个补丁的系列（机器、sOTP/OTPC、GIC-600 TYPER、sdhci 修复、eMMC/RPMB）+ README / pc-bios 占位清单 |
+| `scripts/` | QIDB/eMMC 镜像构建、演示运行器、OTP/RPMB 监视器、`burn-fuse.py`、`optee-rpmb-key.py`、`optee-rpmb-test/`、`qemu-prepare.sh`（应用 QEMU 补丁系列） |
 | `keys/` | 排练密钥（`rehearsal-sign.pem`、`qidb-fp.bin`）——**仅排练用** |
 | `evidence/` | 通过运行的抓取日志 |
 | `patches-suggested/` | 在临时构建中验证过的源码修复补丁（SPL↔BL31 slots / TEE FDT args、SPL 早期 FDT 重定位） |
@@ -108,7 +117,7 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 
 | 模块 | 位置 | 保真度 |
 | --- | --- | --- |
-| BootROM 逻辑 | 机器内 C（`hw/arm/rk3588_reh.c`） | 熔丝门禁容器校验、ATAG 构造、trampoline |
+| BootROM 逻辑 | 机器内 C（`patches/qemu/0001` → `hw/arm/rk3588_reh.c`） | 熔丝门禁容器校验、ATAG 构造、trampoline |
 | OTPC（sOTP） | 一个 `rk3588-otpc`：安全窗口 @0xfe3a0000 + 非安全窗口 @0xfecc0000 | FSM（AUTO_CTRL/AUTO_EN/INT_ST/DOUT0-7 burst/PDIN0）+ 5.10 `rockchip-otp` nvmem；**一份**共享的 0x400 字一次性 OR 熔丝数组，持久化到 `otp-file`；非安全窗口只能访问字 0x300..0x3FF |
 | QIDB 校验 | SHA-256 + RSA-4096 e=65537 PKCS#1v1.5 | 熔丝使能字节 word[8] 低字节 0xff ⇒ 仅签名；指纹对比字 0x270..0x277 |
 | CRU PLL / CRU 窗口 | io shim @0xfd7c0000 | 9 个 PLL 锁定状态字；带状态的 CRU 窗口 @0xfd7c0000（门控状态镜像），供 vendor TEE 时钟路径使用 |
@@ -139,7 +148,7 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 1. **INT_STATUS 的 DMA 位被 NISEN 门控**——按规范状态位应无条件置位（enable 只门控中断线）；u-boot 轮询的是原始 INT_STATUS。
 2. **SDMA 跨页多块传输中断**（DMA 地址对齐时）——TRANSFERRING_DATA 期间重写 SYSAD 被静默忽略 → 传输流永远卡住。
 
-两处补丁都在 `qemu/hw/sd/sdhci.c` 里以 `RK3588-reh` 标记（镜像在 `qemu-local/hw/sd/`）。
+两处补丁都在 `qemu/hw/sd/sdhci.c` 里以 `RK3588-reh` 标记（补丁 `patches/qemu/0004-*.patch`）。
 
 ## QIDB 容器（有意的偏离）
 

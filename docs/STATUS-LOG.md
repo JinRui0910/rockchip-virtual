@@ -10,6 +10,11 @@ in "Open fidelity notes" — the machine now uses upstream `arm-gicv3` plus a
 `gic600-typer` property patch; and the "crypto@fe370000 ... TODO" row belongs
 to an earlier state of the model table).
 
+Update 2026-12-31: the `qemu-local/` + root `hw/`/`include/` overlay described in
+older entries was retired.  QEMU is now a git submodule pinned to upstream
+v8.2.2 and every QEMU change is published as a patch in `patches/qemu/`
+(applied by `scripts/qemu-prepare.sh`).
+
 ---
 
 ## STATUS (M-ladder)

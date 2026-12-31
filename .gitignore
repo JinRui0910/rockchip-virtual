@@ -1,3 +1,5 @@
+# QEMU is a git submodule (upstream v8.2.2, see .gitmodules); its build dir /
+# worktree content is ignored, the gitlink itself is tracked.
 qemu/
 imgs/
 logs/

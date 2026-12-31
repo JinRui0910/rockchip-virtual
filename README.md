@@ -8,7 +8,7 @@ A QEMU machine (`rk3588-reh`) that boots the vendor-tree **U-Boot SPL (source bu
 
 With the source-mode configuration it reaches U-Boot proper and then Linux userspace. This repository is the **rehearsal host for the DC-A588 secure-boot story**; **nothing here ever touches the real device fuses** — OTP and RPMB are model state files (`imgs/otp.bin`, `imgs/rpmb.bin`).
 
-Base: pristine **QEMU 8.2.2** with our overlay (`qemu-local/`, plus the authoritative machine/device sources in `hw/` and `include/`).
+Base: upstream **QEMU v8.2.2** as a git submodule (`qemu/`); the complete QEMU delta is a 5-patch series in `patches/qemu/`.
 
 ## Status at a glance
 
@@ -29,28 +29,39 @@ The secure-boot fuse is **off** in the checked-in model state (`imgs/otp.bin` wo
 
 ### Prerequisites
 
-- pristine QEMU 8.2.2 source tree in `qemu/` (gitignored; see below)
+- the `qemu/` git submodule (upstream QEMU v8.2.2; `git submodule update --init --depth 1 qemu`)
 - the sibling product repo's build products (source-mode FIT, kernel, rootfs) under its `tmp/work/` — consumed by `scripts/mklinuxdemo.sh` and friends
 - python3
 
 ### Build QEMU
 
+`qemu/` is a git submodule pinned to upstream **QEMU v8.2.2**
+(`11aa0b1ff115b86160c4d37e7c37e6a6b13b77ea`); all QEMU changes are the patch
+series under `patches/qemu/` (rehearsal machine, sOTP/OTPC model, GIC-600
+TYPER property, sdhci fixes + Auto-CMD23, eMMC/RPMB card model).
+
 ```sh
-# unpack QEMU 8.2.2 into qemu/ and create empty stub blobs for the names in
-#   qemu-local/pc-bios-stublist.txt  ->  qemu/pc-bios/
+git submodule update --init --depth 1 qemu   # fetch QEMU v8.2.2 (pinned)
+bash scripts/qemu-prepare.sh                 # reset qemu/ + apply patches/qemu/*.patch
 cd qemu
 ./configure --target-list=aarch64-softmmu --disable-docs --disable-gtk \
             --disable-sdl --disable-vnc --disable-werror --disable-capstone
 cd ..
-# overlay: qemu-local/ mirrors files edited in the QEMU tree; hw/ + include/
-# at the repo root are authoritative for the machine / OTPC sources
-cp -r qemu-local/hw/* qemu/hw/
-cp -r qemu-local/include/* qemu/include/
-cp hw/arm/rk3588_reh.c qemu/hw/arm/
-cp hw/misc/rockchip_otpc.c qemu/hw/misc/
-cp include/hw/misc/rockchip_otpc.h qemu/include/hw/misc/
 ninja -C qemu/build qemu-system-aarch64
 ```
+
+Re-run `scripts/qemu-prepare.sh` after editing the patches: it resets tracked
+files and removes files added by a previous run (`qemu/build` is untouched).
+The patches are `git format-patch` output, so `git -C qemu am
+../patches/qemu/*.patch` works too.  See `patches/qemu/README.md` for the
+series; the Ubuntu `+ds` tarball can be used instead of the submodule, but its
+`pc-bios` strips the edk2 blobs — create empty stubs from
+`patches/qemu/pc-bios-stublist.txt` before `configure`.
+
+After `qemu-prepare.sh` the submodule shows modified/untracked content (the
+patches are applied in its working tree) — that is expected; `git -C qemu
+checkout -- . && git -C qemu clean -fd -- hw include` restores the pristine
+v8.2.2 tree without touching `qemu/build`.
 
 ### Build images
 
@@ -95,8 +106,9 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # decode otp.bin / rpmb.bin
 | path | contents |
 | --- | --- |
 | `hw/`, `include/` | authoritative machine (`rk3588_reh.c`) + OTPC model (`rockchip_otpc.c` / `.h`) |
-| `qemu-local/` | mirror of files edited directly in the QEMU tree: machine/OTPC registration, GICv3 property patch, sdhci/sd fixes, `pc-bios` stub list |
-| `scripts/` | QIDB/eMMC image builders, demo runners, OTP/RPMB monitors, `burn-fuse.py`, `optee-rpmb-key.py`, `optee-rpmb-test/` kit |
+| `qemu/` | git submodule: upstream QEMU v8.2.2 (pinned) + `qemu/build` (ignored) |
+| `patches/qemu/` | the complete QEMU delta as a 5-patch series (machine, sOTP/OTPC, GIC-600 TYPER, sdhci fixes, eMMC/RPMB) + README / pc-bios stub list |
+| `scripts/` | QIDB/eMMC image builders, demo runners, OTP/RPMB monitors, `burn-fuse.py`, `optee-rpmb-key.py`, `optee-rpmb-test/` kit, `qemu-prepare.sh` (apply the QEMU patch series) |
 | `keys/` | rehearsal keys (`rehearsal-sign.pem`, `qidb-fp.bin`) — **rehearsal only** |
 | `evidence/` | captured logs of the passing runs |
 | `patches-suggested/` | source-fix patches validated in scratch builds (SPL↔BL31 slots / TEE FDT args, SPL early FDT relocation) |
@@ -109,7 +121,7 @@ Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl
 
 | block | where | fidelity |
 | --- | --- | --- |
-| BootROM logic | in-machine C (`hw/arm/rk3588_reh.c`) | fuse-gated container verify, ATAG fabrication, trampoline |
+| BootROM logic | in-machine C (`patches/qemu/0001` → `hw/arm/rk3588_reh.c`) | fuse-gated container verify, ATAG fabrication, trampoline |
 | OTPC (sOTP) | one `rk3588-otpc`: secure window @0xfe3a0000 + non-secure window @0xfecc0000 | FSM (AUTO_CTRL/AUTO_EN/INT_ST/DOUT0-7 burst/PDIN0) + 5.10 `rockchip-otp` nvmem; **one** shared 0x400-word one-shot-OR fuse array persisted to `otp-file`; NS window can only touch words 0x300..0x3FF |
 | QIDB verify | SHA-256 + RSA-4096 e=65537 PKCS#1v1.5 | fuse enable byte word[8] low byte 0xff ⇒ signed-only; fingerprint vs words 0x270..0x277 |
 | CRU PLL / CRU window | io shim @0xfd7c0000 | 9 PLL lock status words; stateful CRU window @0xfd7c0000 (gate-status mirror) for the vendor TEE clk path |
@@ -140,7 +152,7 @@ Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl
 1. **INT_STATUS DMA bit gated behind NISEN** — spec says status bits set unconditionally (enable only gates the signal line); u-boot polls INT_STATUS raw.
 2. **SDMA multi-block page-boundary break** (aligned DMA addr) — the SYSAD reprogram path while TRANSFERRING_DATA was silently ignored → stream stalls forever.
 
-Both patches are marked `RK3588-reh` inline in `qemu/hw/sd/sdhci.c` (mirror in `qemu-local/hw/sd/`).
+Both patches are marked `RK3588-reh` inline in `qemu/hw/sd/sdhci.c` (patch `patches/qemu/0004-*.patch`).
 
 ## QIDB container (deliberate deviation)
 
