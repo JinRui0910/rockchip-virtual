@@ -1,14 +1,14 @@
-From d08c43b9eb8a7f19c10324cdde1f8c057430cd93 Mon Sep 17 00:00:00 2001
+From afde846a6e01c1f55741068fd2f2e900489aaff6 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
-Date: Thu, 31 Dec 2026 14:16:15 +0800
+Date: Thu, 31 Dec 2026 15:53:35 +0800
 Subject: [PATCH 2/5] hw/misc: add Rockchip RK3588 sOTP (OTPC) model
 
 rk3588-otpc: one 0x400-word one-shot-OR fuse array, secure aperture
 0xfe3a0000 + non-secure aperture 0xfecc0000 (NS can only touch words
 0x300..0x3FF), AUTO_CTRL/AUTO_EN/INT_ST/DOUT/PDIN FSM, persistence to the
-otp-file.  Used by the BootROM gate (QIDB fingerprint words 0x270..0x277,
-enable byte word[8]) and by the 5.10 rockchip-otp nvmem driver; the OP-TEE
-platform HUK is read from word 0x104.
+otp-file.  Used by the BootROM gate (vendor OTP_RSA_HASH in words
+0x270..0x277, enable byte word[8]) and by the 5.10 rockchip-otp nvmem
+driver; the OP-TEE platform HUK is read from word 0x104.
 
 Register in hw/misc/Kconfig and hw/misc/meson.build.
 ---

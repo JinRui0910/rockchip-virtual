@@ -15,6 +15,19 @@ older entries was retired.  QEMU is now a git submodule pinned to upstream
 v8.2.2 and every QEMU change is published as a patch in `patches/qemu/`
 (applied by `scripts/qemu-prepare.sh`).
 
+Update 2026-12-31 (later): the QIDB container is retired.  The BootROM now
+consumes the vendor "new IDB": the idblock produced by `boot_merger idb -l -n`
+and signed by `rk_sign_tool sb --idb` (the same bytes a real RK3588 reads
+from eMMC LBA64).  Head: RKNS/RKSS + hash descriptors (FlashData / FlashBoot
+sha256) + little-endian RSA n/e/sig; verification: RSA-PSS ("hard_sign_pss")
+over sha256(head[0..0x600]) with sLen=32, OTP_RSA_HASH = sha256 of the head
+"otp data" (head[0x200 .. 0x200+k+48]) compared to OTP words 0x270..0x277,
+payload hashes; fuse-off accepts unsigned RKNS.  The format was derived from
+the vendor sign/boot_merger tools (they are also the oracle: `sl`/`sb`/`otp
+--hash`) and the Firefly SDK secure-boot documents.  Tooling: `scripts/mkidb.py`
+replaces `scripts/mkqidb.py`; `keys/idb-fp.bin` replaces `keys/qidb-fp.bin`.
+Older entries below that talk about QIDB are kept as the historical record.
+
 ---
 
 ## STATUS (M-ladder)

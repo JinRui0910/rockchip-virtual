@@ -1,6 +1,6 @@
-From 44ae37903fbc2b820c914c6c3dbf95f69642a4a8 Mon Sep 17 00:00:00 2001
+From 28317adfa958e42ec085a07b97fd709e0420e544 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
-Date: Thu, 31 Dec 2026 14:16:15 +0800
+Date: Thu, 31 Dec 2026 15:53:35 +0800
 Subject: [PATCH 5/5] hw/sd: eMMC card protocol model and RPMB partition
 
 sd-card-mmc: JEDEC eMMC protocol (EXT_CSD, CMD6 switch, CMD23,

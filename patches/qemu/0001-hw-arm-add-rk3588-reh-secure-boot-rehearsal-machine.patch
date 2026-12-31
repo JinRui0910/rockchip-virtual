@@ -1,19 +1,24 @@
-From b914cc06e4e1176868e3c81b739bbeb704b01d8e Mon Sep 17 00:00:00 2001
+From 77c7cded8876f8bf881a35b7a30e403c49716fb0 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
-Date: Thu, 31 Dec 2026 14:16:15 +0800
+Date: Thu, 31 Dec 2026 15:53:35 +0800
 Subject: [PATCH 1/5] hw/arm: add rk3588-reh secure-boot rehearsal machine
 
 Adds the rk3588-reh QEMU machine: Rockchip RK3588 BootROM/boot-chain
-rehearsal host (BootROM logic with fuse-gated QIDB RSA-4096 verify, ATAG
-fabrication, trampoline, fuse/OTP + eMMC/RPMB wiring).  Machine options:
-bootrom-idb, otp-file, rpmb-file, bl31-warmboot, bl31-param-slot.
+rehearsal host.  The BootROM parses and verifies the vendor "new IDB"
+(idblock from boot_merger + rk_sign_tool sb --idb): RKNS/RKSS head,
+OTP_RSA_HASH = sha256(head otp data) against OTP words 0x270..0x277,
+RSA-PSS head signature (hard_sign_pss) over sha256(head[0..0x600]),
+payload sha256 descriptors, fuse enable byte; it reads the IDB from
+eMMC LBA64 (or bootrom-idb=).  Also ATAG fabrication, trampoline,
+fuse/OTP + eMMC/RPMB wiring.  Machine options: bootrom-idb, otp-file,
+rpmb-file, bl31-warmboot, bl31-param-slot.
 
 Register hw/arm/rk3588_reh.c in hw/arm/Kconfig and hw/arm/meson.build.
 ---
  hw/arm/Kconfig      |    6 +
  hw/arm/meson.build  |    2 +
- hw/arm/rk3588_reh.c | 1568 +++++++++++++++++++++++++++++++++++++++++++
- 3 files changed, 1576 insertions(+)
+ hw/arm/rk3588_reh.c | 1690 +++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 1698 insertions(+)
  create mode 100644 hw/arm/rk3588_reh.c
 
 diff --git a/hw/arm/Kconfig b/hw/arm/Kconfig
@@ -45,10 +50,10 @@ index 68245d3..ac2b666 100644
 +arm_ss.add(when: 'CONFIG_ARM_RK3588_REH', if_true: files('rk3588_reh.c'))
 diff --git a/hw/arm/rk3588_reh.c b/hw/arm/rk3588_reh.c
 new file mode 100644
-index 0000000..0ac89e3
+index 0000000..f1825bc
 --- /dev/null
 +++ b/hw/arm/rk3588_reh.c
-@@ -0,0 +1,1568 @@
+@@ -0,0 +1,1690 @@
 +/*
 + * rk3588-reh: RK3588 boot-chain rehearsal machine.
 + *
@@ -59,9 +64,10 @@ index 0000000..0ac89e3
 + *
 + * Fidelity stance (deliberate, documented in README):
 + *  - Guest binaries (SPL/U-Boot/ATF/OP-TEE): unmodified vendor build.
-+ *  - BootROM: C in this file; real control flow (container -> verify per
-+ *    fuse policy -> load -> jump), container format is QIDB (ours), not
-+ *    the vendor's closed LDR bit-format.
++ *  - BootROM: C in this file; real control flow (IDB -> verify per fuse
++ *    policy -> load -> jump), input is the vendor "new IDB" idblock
++ *    (boot_merger idb + rk_sign_tool sb --idb) with RSA-PSS head signature
++ *    and the vendor OTP_RSA_HASH formula.
 + *  - DDR blob: replaced by the exact atags table the real blob leaves for
 + *    SPL (arch/arm/mach-rockchip/param.c consumers), so SPL sees DRAM.
 + *  - Unmodeled blocks (CRU/GRF/GIC/SFC/dw-mmc slot/...) hit a catch-all
@@ -355,181 +361,262 @@ index 0000000..0ac89e3
 +    *r = acc;
 +}
 +
-+/* PKCS#1 v1.5 EMSA decode + digest compare for a 512-byte modulus */
-+static bool pkcs1_v15_check_sha256(const Bn *m, const uint8_t *digest)
-+{
-+    static const uint8_t di[] = {
-+        0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
-+        0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20
-+    };
-+    uint8_t em[512];
-+    size_t i, k;
++/* ------------------------------------------------------------------ */
++/* Rockchip "new IDB" (vendor loader / boot_merger idblock)            */
++/* ------------------------------------------------------------------ */
++/*
++ * The BootROM input is the vendor IDB: the ``idblock`` produced by
++ *   boot_merger idb -l -n -o idb.bin <loader>
++ * and signed by ``rk_sign_tool sb --idb`` (what the eMMC LBA64 slot holds),
++ * or the same block passed via bootrom-idb=.  Layout (little-endian):
++ *
++ *   0x000 head[2048]:
++ *     0x000 "RKNS" (unsigned) / "RKSS" (signed)
++ *     0x00c u32 flags: bit4 => RSA-2048, bit5 => RSA-4096, bit0 set
++ *     0x078 hash descriptors, stride 0x58 (index 1,2,...):
++ *             u16 start_sector | u16 n_sectors | 0xffffffff | u32 0 |
++ *             u32 index | u32 res[2] | u8 sha256[32]
++ *           slot 1 = FlashData (TPL/DDR init), slot 2 = FlashBoot (SPL)
++ *     0x200 RSA modulus n (k bytes, little-endian), then
++ *             e (u32 LE, 65537) | 12 zero bytes | c[16] | u32 0x15 |
++ *             12 zero bytes                    -- the "otp data" (k+48 B)
++ *     0x600 signature (k bytes, little-endian):
++ *             RSASSA-PSS(SHA256(head[0..0x600]), MGF1-SHA-256, sLen=32)
++ *           (the vendor "hard sign pss" signs the precomputed digest:
++ *           = rk_sign_tool pss_verify(sig, k, sha256(head[0..0x600]), 32))
++ *   0x800 data, sector-addressed by the descriptors.
++ *
++ * Verification with the fuse on: "RKSS" required; OTP_RSA_HASH (OTP words
++ * 0x270..0x277 = byte 0x9C0) must equal sha256(head+0x200, k+48) — this
++ * is exactly what ``rk_sign_tool otp --loader ... --hash`` extracts from
++ * the vendor "new secure header"; signature must verify with n/e from the
++ * head; every descriptor's payload sha256 must match.  Fuse off: the
++ * payload hashes are still checked (vendor integrity check), the RSA/OTP
++ * gate is skipped so an unsigned "RKNS" loader boots.  Boot target:
++ * FlashBoot at 0 (CONFIG_SPL_TEXT_BASE); the TPL/DDR-init stage
++ * (FlashData, TPL_TEXT_BASE 0xff001000) is not modelled — the rehearsal
++ * DRAM is pre-initialised (documented fidelity gap).
++ */
 +
-+    memset(em, 0, sizeof(em));
-+    for (i = 0; i < BN_WORDS; i++) {
-+        uint64_t limb = m->d[i];
-+        size_t base = sizeof(em) - 8 * i - 8; /* BE position of limb i */
-+        int j;
-+        for (j = 0; j < 8; j++) {
-+            em[base + j] = (uint8_t)(limb >> (56 - 8 * j));
-+        }
++static uint32_t le32(const uint8_t *p)
++{
++    return ((uint32_t)p[3] << 24) | (p[2] << 16) | (p[1] << 8) | p[0];
++}
++
++static uint16_t le16(const uint8_t *p)
++{
++    return (uint16_t)(p[0] | (p[1] << 8));
++}
++
++/* MGF1-SHA-256 (RFC 8017 B.2.1) */
++static void mgf1_sha256(const uint8_t *seed, size_t seedlen,
++                        uint8_t *out, size_t outlen)
++{
++    size_t done = 0;
++    uint32_t ctr = 0;
++
++    while (done < outlen) {
++        Sha256 c;
++        uint8_t h[32], ctrb[4];
++        size_t n = MIN(outlen - done, sizeof(h));
++
++        ctrb[0] = ctr >> 24;
++        ctrb[1] = ctr >> 16;
++        ctrb[2] = ctr >> 8;
++        ctrb[3] = ctr;
++        sha256_init(&c);
++        sha256_update(&c, seed, seedlen);
++        sha256_update(&c, ctrb, 4);
++        sha256_final(&c, h);
++        memcpy(out + done, h, n);
++        done += n;
++        ctr++;
 +    }
-+    if (em[0] != 0x00 || em[1] != 0x01) {
++}
++
++/* EMSA-PSS-VERIFY (RFC 8017 9.1.2), SHA-256, sLen = hLen = 32. */
++static bool pss_verify_sha256(const uint8_t *em, size_t k,
++                              const uint8_t *mhash)
++{
++    const size_t hlen = 32, slen = 32;
++    size_t db_len, i;
++    uint8_t dbmask[512], db[512], mprime[8 + 32 + 32], hh[32];
++    Sha256 c;
++
++    if ((k != 256 && k != 512) || em[k - 1] != 0xbc || (em[0] & 0x80)) {
 +        return false;
 +    }
-+    /* EMSA: 00 01 FF* 00 || DI(19) || digest(32) => sep at 512-1-19-32 */
-+    k = sizeof(em) - 1 - sizeof(di) - 32; /* position of the 0x00 separator */
-+    for (i = 2; i < k; i++) {
-+        if (em[i] != 0xff) {
++    db_len = k - hlen - 1;
++    mgf1_sha256(em + db_len, hlen, dbmask, db_len);
++    for (i = 0; i < db_len; i++) {
++        db[i] = em[i] ^ dbmask[i];
++    }
++    db[0] &= 0x7f; /* 8*emLen - emBits == 1 */
++    for (i = 0; i < db_len - slen - 1; i++) {
++        if (db[i] != 0) {
 +            return false;
 +        }
 +    }
-+    if (em[k] != 0x00 || memcmp(em + k + 1, di, sizeof(di)) != 0) {
++    if (db[db_len - slen - 1] != 0x01) {
 +        return false;
 +    }
-+    return memcmp(em + k + 1 + sizeof(di), digest, 32) == 0;
++    memset(mprime, 0, 8);
++    memcpy(mprime + 8, mhash, 32);
++    memcpy(mprime + 8 + 32, db + db_len - slen, slen);
++    sha256_init(&c);
++    sha256_update(&c, mprime, sizeof(mprime));
++    sha256_final(&c, hh);
++    return memcmp(hh, em + db_len, 32) == 0;
 +}
 +
-+/* ------------------------------------------------------------------ */
-+/* QIDB container                                                      */
-+/* ------------------------------------------------------------------ */
-+/*
-+ * Layout (all integers big-endian):
-+ *   0x00 'QIDB' | version u32 = 1 | entry_count u32 | flags u32
-+ *   entries[24B]: load_addr u32 | size u32 | rsv u32 | name[12]
-+ *   pub_len u32 = 516 | sig_len u32 = 512
-+ *   n[512] | e[4] | sig[512]
-+ *   payloads concatenated (entry order)
-+ * Signature input: whole file with the sig[512] field zeroed.
-+ * Public-key fingerprint (QIDB spec; mirrors RK N/E/C word widths from
-+ * CONFIG_RSA_N_SIZE=0x200 / RSA_E_SIZE=0x10 / RSA_C_SIZE=0x20, e stored
-+ * right-justified, c all-zero because QIDB carries no CRT factor):
-+ *   SHA256( n[512] || e[16] || c[32] )   compared to OTP words 0x270..7
-+ * Fuse gate: OTP byte 0x20 (word idx 8 low byte) == 0xff -> signed-only.
-+ */
-+
-+#define QIDB_MAGIC     0x51494442u /* 'QIDB' */
-+#define QIDB_FLAG_SIGNED 0x1u
-+#define QIDB_N_OFF(t)  ((t) + 8)          /* after pub_len/sig_len words */
-+#define QIDB_FIXED     (8 + 512 + 4 + 512) /* pub_len..sig = 1028 bytes */
-+
-+static uint32_t be32(const uint8_t *p)
++/* little-endian byte string -> Bn (limbs are little-endian already) */
++static void bn_from_le(Bn *r, const uint8_t *p, size_t k)
 +{
-+    return ((uint32_t)p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
++    size_t i;
++
++    bn_zero(r);
++    for (i = 0; i < k; i++) {
++        r->d[i >> 3] |= (uint64_t)p[i] << ((i & 7) * 8);
++    }
++}
++
++/* Bn -> k-byte big-endian */
++static void bn_to_be(const Bn *v, uint8_t *out, size_t k)
++{
++    size_t i;
++
++    memset(out, 0, k);
++    for (i = 0; i < k; i++) {
++        size_t pos = k - 1 - i;
++        out[i] = (uint8_t)(v->d[pos >> 3] >> ((pos & 7) * 8));
++    }
 +}
 +
 +/*
-+ * Returns entry0 load_addr on success, -1 + reason on refusal.
-+ * Also writes a 128-byte digest info (unused for now) — keep lean.
++ * Returns the loader entry PC (0 = SPL at its link base) on success,
++ * -1 + reason on refusal.  Loads the verified SPL payload at 0 as well.
 + */
-+static int64_t qidb_load_and_verify(uint8_t *img, size_t len,
-+                                const uint32_t *otp_words,
-+                                bool fuse_enabled,
-+                                char *reason, size_t rlen)
++static int64_t vendor_idb_load_and_verify(uint8_t *img, size_t len,
++                                          const uint32_t *otp_words,
++                                          bool fuse_enabled,
++                                          char *reason, size_t rlen)
 +{
-+    uint32_t ver, ec, flags, pub_len, sig_len, i;
-+    size_t table_end, puboff, payload;
++    const uint8_t *head = img;
++    uint32_t flags;
++    size_t k, i, d;
++    bool is_signed;
++    size_t fb_off = 0, fb_len = 0;
++    uint8_t mhash[32], rsa_em[512];
 +    Bn n, sig, rec;
++    Sha256 c;
 +
-+    if (len < 16 || be32(img) != QIDB_MAGIC) {
-+        snprintf(reason, rlen, "bad QIDB magic");
++    if (len < 0x800) {
++        snprintf(reason, rlen, "IDB truncated");
 +        return -1;
 +    }
-+    ver = be32(img + 4);
-+    ec = be32(img + 8);
-+    flags = be32(img + 12);
-+    if (ver != 1) {
-+        snprintf(reason, rlen, "QIDB version %u unsupported", ver);
++    is_signed = memcmp(head, "RKSS", 4) == 0;
++    if (!is_signed && memcmp(head, "RKNS", 4) != 0) {
++        snprintf(reason, rlen, "IDB: bad head tag (%02x%02x%02x%02x)",
++                 head[0], head[1], head[2], head[3]);
 +        return -1;
 +    }
-+    if (ec > 64) {
-+        snprintf(reason, rlen, "entry_count insane");
-+        return -1;
-+    }
-+    table_end = 16 + (size_t)ec * 24;
-+    if (len < table_end + QIDB_FIXED) {
-+        snprintf(reason, rlen, "QIDB truncated (hdr)");
-+        return -1;
-+    }
-+    pub_len = be32(img + table_end);
-+    sig_len = be32(img + table_end + 4);
-+    puboff = table_end + 8;
-+    if (pub_len != 516 || sig_len != 512) {
-+        snprintf(reason, rlen, "QIDB pub/sig lengths unexpected");
-+        return -1;
-+    }
-+    payload = puboff + 512 + 4 + 512;
++    flags = le32(head + 0x0c);
++    k = (flags & 0x20) ? 512 : (flags & 0x10) ? 256 : 0;
 +
-+    if (fuse_enabled) {
-+        if (!(flags & QIDB_FLAG_SIGNED)) {
-+            snprintf(reason, rlen, "fuse enabled: unsigned QIDB rejected");
++    /* payload hash descriptors (1 = FlashData, 2 = FlashBoot) */
++    for (d = 1; d <= 8; d++) {
++        const uint8_t *desc = head + 0x78 + (d - 1) * 0x58;
++        uint32_t start = le16(desc), nsec = le16(desc + 2);
++        uint32_t idx = le32(desc + 0x0c);
++        size_t off, blen;
++        uint8_t dig[32];
++
++        if (idx == 0) {
++            break;
++        }
++        if (idx != d || le32(desc + 4) != 0xffffffffu || nsec == 0) {
++            snprintf(reason, rlen, "IDB: bad hash descriptor %zu", d);
 +            return -1;
 +        }
-+        /* 1) public key fingerprint vs fuse (byte 0x9C0, LE-in-word bytes) */
-+        {
-+            Sha256 c;
-+            uint8_t dig[32], buf[512 + 16 + 32];
-+            memset(buf, 0, sizeof(buf));
-+            memcpy(buf, img + puboff, 512);
-+            /* e right-justified in 16-byte slot */
-+            memcpy(buf + 512 + 12, img + puboff + 512, 4);
-+            /* c = 32 zero bytes already */
-+            sha256_init(&c);
-+            sha256_update(&c, buf, sizeof(buf));
-+            sha256_final(&c, dig);
-+            for (i = 0; i < 8; i++) {
-+                uint32_t fw = otp_words[0x270 + i];
-+                uint8_t fwb[4];
-+                fwb[0] = (uint8_t)fw;
-+                fwb[1] = (uint8_t)(fw >> 8);
-+                fwb[2] = (uint8_t)(fw >> 16);
-+                fwb[3] = (uint8_t)(fw >> 24);
-+                if (memcmp(dig + i * 4, fwb, 4) != 0) {
-+                    snprintf(reason, rlen,
-+                             "pubkey fingerprint != fuse OTP_RSA_HASH");
-+                    return -1;
-+                }
-+            }
++        off = (size_t)start * 512;
++        blen = (size_t)nsec * 512;
++        if (off + blen > len) {
++            snprintf(reason, rlen, "IDB: descriptor %zu out of range", d);
++            return -1;
 +        }
-+        /* 2) RSA-PKCS1.5 verify over sig with sig field zeroed */
-+        bn_zero(&n);
-+        bn_zero(&sig);
-+        for (i = 0; i < 512; i++) {
-+            int lim = (511 - i) >> 3;
-+            int sh = ((511 - i) & 7) * 8;
-+            n.d[lim] |= (uint64_t)img[puboff + i] << sh;
-+            sig.d[lim] |= (uint64_t)img[puboff + 516 + i] << sh;
++        sha256_init(&c);
++        sha256_update(&c, img + off, blen);
++        sha256_final(&c, dig);
++        if (memcmp(dig, desc + 0x18, 32) != 0) {
++            snprintf(reason, rlen, "IDB: payload %zu sha256 mismatch", d);
++            return -1;
 +        }
-+        {
-+            uint8_t *copy = g_memdup2(img, len);
-+            Sha256 c;
-+            uint8_t dig[32];
-+            memset(copy + puboff + 516, 0, 512);
-+            sha256_init(&c);
-+            sha256_update(&c, copy, len);
-+            sha256_final(&c, dig);
-+            g_free(copy);
-+            bn_powmod_e65537(&rec, &sig, &n);
-+            if (!pkcs1_v15_check_sha256(&rec, dig)) {
-+                snprintf(reason, rlen, "RSA signature verification failed");
++        if (d == 2) {
++            fb_off = off;
++            fb_len = blen;
++        }
++    }
++    if (!fb_len) {
++        snprintf(reason, rlen, "IDB: no FlashBoot descriptor");
++        return -1;
++    }
++
++    if (fuse_enabled) {
++        uint8_t dig[32];
++
++        if (!is_signed) {
++            snprintf(reason, rlen, "fuse enabled: unsigned IDB rejected");
++            return -1;
++        }
++        if (!k) {
++            snprintf(reason, rlen, "IDB: unknown RSA size (flags 0x%x)",
++                     flags);
++            return -1;
++        }
++        /* OTP_RSA_HASH = sha256("otp data" = n || e || c...) */
++        sha256_init(&c);
++        sha256_update(&c, head + 0x200, k + 48);
++        sha256_final(&c, dig);
++        for (i = 0; i < 8; i++) {
++            uint32_t fw = otp_words[0x270 + i];
++            uint8_t fwb[4];
++
++            fwb[0] = fw;
++            fwb[1] = fw >> 8;
++            fwb[2] = fw >> 16;
++            fwb[3] = fw >> 24;
++            if (memcmp(dig + i * 4, fwb, 4) != 0) {
++                snprintf(reason, rlen,
++                         "pubkey hash != fuse OTP_RSA_HASH");
 +                return -1;
 +            }
 +        }
-+    }
-+
-+    /* load payloads */
-+    for (i = 0; i < ec; i++) {
-+        const uint8_t *ent = img + 16 + (size_t)i * 24;
-+        uint32_t la = be32(ent), sz = be32(ent + 4);
-+        if (payload + sz > len) {
-+            snprintf(reason, rlen, "entry %u out of range", i);
++        if (le32(head + 0x200 + k) != 65537) {
++            snprintf(reason, rlen, "IDB: public exponent is not 65537");
 +            return -1;
 +        }
-+        address_space_write(&address_space_memory, la, MEMTXATTRS_UNSPECIFIED,
-+                            img + payload, sz);
-+        payload += sz;
++        /* signature: k bytes LE at 0x600 over sha256(head[0..0x600]) */
++        sha256_init(&c);
++        sha256_update(&c, head, 0x600);
++        sha256_final(&c, mhash);
++        bn_from_le(&n, head + 0x200, k);
++        bn_from_le(&sig, head + 0x600, k);
++        if (bn_cmp(&sig, &n) >= 0) {
++            snprintf(reason, rlen, "IDB: signature >= modulus");
++            return -1;
++        }
++        bn_powmod_e65537(&rec, &sig, &n);
++        bn_to_be(&rec, rsa_em, k);
++        if (!pss_verify_sha256(rsa_em, k, mhash)) {
++            snprintf(reason, rlen, "IDB: RSA-PSS signature failed");
++            return -1;
++        }
 +    }
-+    return (int64_t)be32(img + 16); /* entry0 load_addr */
++
++    /* FlashBoot (the SPL) at address 0 — CONFIG_SPL_TEXT_BASE */
++    address_space_write(&address_space_memory, 0, MEMTXATTRS_UNSPECIFIED,
++                        img + fb_off, fb_len);
++    return 0;
 +}
 +
 +/* ------------------------------------------------------------------ */
@@ -667,7 +754,7 @@ index 0000000..0ac89e3
 +typedef struct RK3588RehMachineState {
 +    MachineState parent_obj;
 +    MemoryRegion *sink_mr;
-+    char *bootrom_idb;   /* host path: QIDB container */
++    char *bootrom_idb;   /* host path: vendor IDB (idblock); unset = eMMC LBA64 */
 +    char *otp_file;      /* host path: persisted fuse array */
 +    char *rpmb_file;     /* host path: persisted eMMC RPMB state */
 +    /* The fuse array is owned by the rk3588-otpc device (one device, two
@@ -751,17 +838,57 @@ index 0000000..0ac89e3
 +        char *buf = NULL;
 +        gsize len = 0;
 +        if (g_file_get_contents(m->bootrom_idb, &buf, &len, NULL)) {
-+            entry_pc = qidb_load_and_verify((uint8_t *)buf, len,
-+                                            m->otp_words,
-+                                            m->fuse_enabled,
-+                                            reason, sizeof(reason));
++            entry_pc = vendor_idb_load_and_verify((uint8_t *)buf, len,
++                                                  m->otp_words,
++                                                  m->fuse_enabled,
++                                                  reason, sizeof(reason));
 +            g_free(buf);
 +        } else {
 +            snprintf(reason, sizeof(reason), "cannot read %s",
 +                     m->bootrom_idb);
 +        }
 +    } else {
-+        entry_pc = 0xff001000; /* assume blob pre-loaded at SRAM entry */
++        /* vendor flow: the IDB (idblock) lives at eMMC LBA64 */
++        DriveInfo *dinfo = drive_get(IF_NONE, 0, 0);
++        BlockBackend *blk = dinfo ? blk_by_legacy_dinfo(dinfo) : NULL;
++
++        if (blk) {
++            uint8_t hdr[0x800];
++            if (blk_pread(blk, 64 * 512, sizeof(hdr), hdr, 0) < 0) {
++                snprintf(reason, sizeof(reason),
++                         "cannot read eMMC LBA64 IDB");
++            } else {
++                size_t total = sizeof(hdr);
++                int d;
++
++                for (d = 0; d < 8; d++) {
++                    const uint8_t *desc = hdr + 0x78 + d * 0x58;
++                    size_t end;
++
++                    if (le32(desc + 0x0c) != (uint32_t)(d + 1)) {
++                        break;
++                    }
++                    end = ((size_t)le16(desc) + le16(desc + 2)) * 512;
++                    if (end > total) {
++                        total = end;
++                    }
++                }
++                {
++                    uint8_t *buf = g_malloc(total);
++                    if (blk_pread(blk, 64 * 512, total, buf, 0) < 0) {
++                        snprintf(reason, sizeof(reason),
++                                 "cannot read eMMC LBA64 IDB");
++                    } else {
++                        entry_pc = vendor_idb_load_and_verify(
++                            buf, total, m->otp_words, m->fuse_enabled,
++                            reason, sizeof(reason));
++                    }
++                    g_free(buf);
++                }
++            }
++        } else {
++            entry_pc = 0xff001000; /* assume blob pre-loaded at SRAM entry */
++        }
 +    }
 +
 +    if (entry_pc < 0) {

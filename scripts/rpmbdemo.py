@@ -86,7 +86,7 @@ class Term:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--idb", default="imgs/qidb-patched.bin")
+    ap.add_argument("--idb", default="imgs/idb-patched.bin")
     ap.add_argument("--emmc", default="imgs/emmc-demo.img")
     ap.add_argument("--otp", default="imgs/otp.bin")
     ap.add_argument("--rpmb", default="/tmp/reh-rpmb-demo.bin")

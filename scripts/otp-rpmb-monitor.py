@@ -5,7 +5,7 @@ The QEMU machine keeps two persistent host files:
 
   imgs/otp.bin    OTP fuse array, 4 KiB = 0x400 little-endian u32 words
                   (rockchip-otpc: one-shot OR; word[8] low byte 0xff =
-                  secure-boot enable; words 0x270..0x277 = 32-byte QIDB
+                  secure-boot enable; words 0x270..0x277 = 32-byte vendor OTP_RSA_HASH (IDB head otp data)
                   pubkey fingerprint; words 0x300..0x3FF = non-secure area)
   imgs/rpmb.bin   eMMC RPMB state: 512-byte header (magic "RPMBREH1",
                   BE version/size/write-counter/key_set, 32-byte key)

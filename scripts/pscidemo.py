@@ -79,7 +79,7 @@ def main():
 
     proc = subprocess.Popen(
         [QEMU,
-         "-M", "rk3588-reh,bootrom-idb=imgs/qidb-patched.bin,"
+         "-M", "rk3588-reh,bootrom-idb=imgs/idb-patched.bin,"
                "otp-file=imgs/otp.bin,bl31-warmboot=0xff100000",
          "-gdb", f"tcp::{GDB_PORT}",
          "-cpu", "cortex-a55", "-smp", "4", "-m", "2048", "-nodefaults",

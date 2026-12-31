@@ -11,9 +11,12 @@ fuses are one-shot and out of scope for this repo BY DESIGN.
 Layout (matches hw/misc/rockchip_otpc.c + bootrom verify + vendor .S):
   word[8]       : low byte 0xff => secure boot ENABLE (SPL reads this via
                   OTP address 0x20; bootrom mirror checks same byte)
-  words[0x270+i]: 8 LE words = 32-byte SHA-256 fingerprint of the QIDB
-                  RSA-4096 public key blob (fuse byte offset 0x9C0; vendor
-                  .S driver blacklists 0x9C0-0x9FF = secure region)
+  words[0x270+i]: 8 LE words = 32-byte vendor OTP_RSA_HASH = SHA-256 of the
+                  signed IDB head's "otp data" (head[0x200 .. 0x200+k+48],
+                  i.e. n || e || c...; fuse byte offset 0x9C0; the vendor .S
+                  driver blacklists 0x9C0-0x9FF = secure region).  This is
+                  exactly what `rk_sign_tool otp --loader ... --hash`
+                  extracts; mkidb.py --hash-out writes the same value.
 Semantics one-shot OR like silicon: every burn only sets bits (value |= old).
 """
 import argparse, hashlib, struct, sys
@@ -27,8 +30,8 @@ def main():
                     help="burn word[8] |= 0xff (secure boot enable byte)")
     ap.add_argument("--fingerprint-from", metavar="BIN",
                     help="32-byte file (mkqidb --fingerprint-out) burned to words 0x270..0x277")
-    ap.add_argument("--pubkey-from", metavar="PEM",
-                    help="or compute fingerprint from the QIDB public key PEM (openssl)")
+    ap.add_argument("--idb", metavar="FILE",
+                    help="compute OTP_RSA_HASH from a signed vendor IDB (mkidb output)")
     ap.add_argument("--word", action="append", default=[], metavar="IDX=VAL",
                     help="burn word IDX |= VAL (one-way OR; hex/dec, repeatable). "
                          "e.g. --word 0x301=0x11223344 for non-secure-area OTP words")
@@ -74,16 +77,15 @@ def main():
         fp = open(args.fingerprint_from, "rb").read()
         if len(fp) != 32:
             sys.exit("fingerprint file must be 32 bytes")
-    elif args.pubkey_from:
-        import subprocess
-        der = subprocess.check_output(
-            ["openssl", "rsa", "-pubout", "-outform", "DER", "-in", args.pubkey_from])
-        # QIDB pubkey blob = n(512)||e(4) per scripts/mkqidb.py assemble();
-        # reproduce via its rsa_pubkey helper for byte-exactness
-        sys.path.insert(0, __file__.rsplit("/", 1)[0])
-        import mkqidb
-        blob = mkqidb.rsa_pubkey(args.pubkey_from)
-        fp = hashlib.sha256(blob).digest()
+    elif args.idb:
+        b = open(args.idb, "rb").read()
+        if b[:4] not in (b"RKNS", b"RKSS"):
+            sys.exit("%s is not a vendor IDB (head tag %r)" % (args.idb, b[:4]))
+        flags = struct.unpack_from("<I", b, 0x0c)[0]
+        k = 512 if flags & 0x20 else 256 if flags & 0x10 else 0
+        if not k:
+            sys.exit("IDB is unsigned (no RSA size); sign it with mkidb --sign")
+        fp = hashlib.sha256(b[0x200:0x200 + k + 48]).digest()
     if fp:
         dig = fp
         for i in range(8):

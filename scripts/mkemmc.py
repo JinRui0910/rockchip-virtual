@@ -3,9 +3,10 @@
 
 GPT matches the DC-A588 rehearsal layout (names from the stage parameter;
 rootfs_a/b shrunk to keep the file light), LBA64 idb slot filled with the
-QIDB container (BootROM itself reads the host file copy — same bytes),
-misc partition seeded with a valid AvbABData produced by the repo's
-tools/bootctrl.py so the SPL<->host contract stays mutually pinned.
+vendor IDB (idblock from scripts/mkidb.py — exactly what the BootROM reads
+at LBA64 on real RK3588), misc partition seeded with a valid AvbABData
+produced by the repo's tools/bootctrl.py so the SPL<->host contract stays
+mutually pinned.
 """
 import argparse, os, struct, sys, uuid, zlib
 
@@ -57,7 +58,7 @@ def header_bytes(my_lba, alt_lba, first_usable, last_usable, disk_guid,
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--out", required=True)
-    ap.add_argument("--idb", help="QIDB container (placed at LBA64 too)")
+    ap.add_argument("--idb", help="vendor IDB / idblock (placed at LBA64)")
     ap.add_argument("--uboot", help="uboot partition image (deploy uboot-ab.img)")
     ap.add_argument("--rootfs-a", help="optional rootfs image bytes")
     ap.add_argument("--gib", type=int, default=8)
@@ -102,7 +103,7 @@ def main():
         f.seek((total - 1) * SECT)
         f.write(header_bytes(total - 1, 1, first_usable, last_usable,
                              disk_guid, backup_ent_lba, nent, ent_crc))
-        # idb at LBA64 (real BootROM slot; contents = QIDB host file)
+        # idb at LBA64 (real BootROM slot; vendor IDB/idblock from mkidb.py)
         if args.idb:
             f.seek(64 * SECT)
             f.write(open(args.idb, "rb").read())

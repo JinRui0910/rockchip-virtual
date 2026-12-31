@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """shelldemo.py — interactive U-Boot shell + boot.scr-from-ext4 demo.
 
-Boots the source-mode chain (default: imgs/qidb-patched.bin +
+Boots the source-mode chain (default: imgs/idb-patched.bin +
 imgs/emmc-demo.img) on rk3588-reh with the serial line exposed as a
 telnet channel, interrupts autoboot, runs a handful of commands, then
 loads and executes boot.scr from the ext4 filesystem in GPT partition
@@ -48,7 +48,7 @@ def read_until(sock, pat, timeout, buf, mark=0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--idb", default="imgs/qidb-patched.bin")
+    ap.add_argument("--idb", default="imgs/idb-patched.bin")
     ap.add_argument("--emmc", default="imgs/emmc-demo.img")
     ap.add_argument("--otp", default="imgs/otp.bin")
     ap.add_argument("--sock", default="/tmp/reh-serial-demo.sock")

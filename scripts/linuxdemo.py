@@ -60,7 +60,7 @@ def main():
     deadline = time.time() + 1080
     proc = subprocess.Popen(
         [QEMU,
-         "-M", "rk3588-reh,bootrom-idb=imgs/qidb-patched.bin,"
+         "-M", "rk3588-reh,bootrom-idb=imgs/idb-patched.bin,"
                "otp-file=imgs/otp.bin,bl31-warmboot=0xff100000",
          "-cpu", "cortex-a55", "-smp", "2", "-m", "2688", "-nodefaults",
          "-display", "none", "-serial", f"file:{SER}",

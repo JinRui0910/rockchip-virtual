@@ -4,7 +4,7 @@
 
 A QEMU machine (`rk3588-reh`) that boots the vendor-tree **U-Boot SPL (source build)** exactly the way the silicon BootROM chain does:
 
-> container load → fuse-gated verify → ATAG fabrication → SPL@0 → A/B misc → FIT load+hash → BL31 (TF-A, EL3) → OP-TEE → U-Boot proper
+> IDB load → fuse-gated verify → ATAG fabrication → SPL@0 → A/B misc → FIT load+hash → BL31 (TF-A, EL3) → OP-TEE → U-Boot proper
 
 With the source-mode configuration it reaches U-Boot proper and then Linux userspace. This repository is the **rehearsal host for the DC-A588 secure-boot story**; **nothing here ever touches the real device fuses** — OTP and RPMB are model state files (`imgs/otp.bin`, `imgs/rpmb.bin`).
 
@@ -14,10 +14,10 @@ Base: upstream **QEMU v8.2.2** as a git submodule (`qemu/`); the complete QEMU d
 
 | block | state | evidence |
 | --- | --- | --- |
-| BootROM fuse gate + OTPC | **done** — RSA-4096 QIDB verify, fuse enable byte, pubkey fingerprint, one-shot-OR fuse array, NS window, FSM, 5.10 nvmem | `scripts/secure-boot-demo.sh`, `evidence/otp-fuse-gate.log`, `evidence/otp-nvmem.log` |
+| BootROM fuse gate + OTPC | **done** — vendor IDB parse + RSA-PSS head verify, OTP_RSA_HASH = sha256(otp data), payload sha256 descriptors, fuse enable byte, one-shot-OR fuse array, NS window, FSM, 5.10 nvmem | `scripts/secure-boot-demo.sh`, `evidence/otp-fuse-gate.log`, `evidence/otp-nvmem.log` |
 | M1 — SPL cold boot | **done** | `scripts/run.sh` |
 | M2 — source chain to U-Boot proper | **done** — SPL → BL31 2.13 → OP-TEE 4.10 → U-Boot 2017.09-kdev | `evidence/src-chain-no-pmu-error.log` |
-| M3 — signed SPL/FIT chain (crown) | **done** — signed QIDB + signed FIT, six images verified, tamper rejected | `evidence/crown-full-chain.log`, `evidence/crown-tampered-reject.log` |
+| M3 — signed SPL/FIT chain (crown) | **done** — signed vendor IDB + signed FIT, six images verified, tamper rejected | `evidence/crown-full-chain.log`, `evidence/crown-tampered-reject.log` |
 | E — eMMC boot → Linux userspace | **done** — `linuxdemo` 13/13 | `evidence/linux-boot.log` |
 | eMMC RPMB partition | **done** — `rpmbdemo` 17/17 | `evidence/rpmb-demo.log` |
 | OP-TEE secure storage over RPMB | **done** — AVB TA rollback index + persist value E2E | `evidence/optee-rpmb-storage.log` |
@@ -72,12 +72,16 @@ v8.2.2 tree without touching `qemu/build`.
 ```sh
 UBB=../xuanniao-image-project/tmp/work/uboot/ubootbuild   # sibling product repo
 
-# QIDB container (BootROM input) from the source-mode SPL
-python3 scripts/mkqidb.py -o imgs/qidb.bin -e "spl@0x0:$UBB/spl/u-boot-spl.bin"
-#   signed variant: --sign keys/rehearsal-sign.pem --fingerprint-out keys/qidb-fp.bin
+# vendor IDB (idblock: RKNS head + FlashData/TPL + FlashBoot/SPL) from the
+# source-mode SPL.  Uses the Firefly SDK rkbin tools (boot_merger + rk_sign_tool)
+# just like the vendor SDK flow: boot_merger <ini> -> boot_merger idb -l -n ->
+# rk_sign_tool sb --idb -> OTP_RSA_HASH = sha256(head[0x200..0x200+k+48]).
+python3 scripts/mkidb.py --spl $UBB/spl/u-boot-spl.bin --out imgs/idb.bin
+#   signed variant: --sign keys/rehearsal-sign.pem --hash-out keys/idb-fp.bin
 
-# eMMC image + GPT (uboot/misc/boot_a/rootfs_a/rootfs_b/boot_b/userdata)
-python3 scripts/mkemmc.py -o imgs/emmc.img --idb imgs/qidb.bin \
+# eMMC image + GPT (uboot/misc/boot_a/rootfs_a/rootfs_b/boot_b/userdata);
+# the IDB is written at LBA64 (the real BootROM slot), so no bootrom-idb= needed
+python3 scripts/mkemmc.py -o imgs/emmc.img --idb imgs/idb.bin \
         --uboot $UBB/abpack/uboot-ab-src.img
 
 # E-chain image: boot_a ext4 (Image + lean dtb + boot.scr) + rootfs_a
@@ -105,25 +109,24 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # decode otp.bin / rpmb.bin
 
 | path | contents |
 | --- | --- |
-| `hw/`, `include/` | authoritative machine (`rk3588_reh.c`) + OTPC model (`rockchip_otpc.c` / `.h`) |
 | `qemu/` | git submodule: upstream QEMU v8.2.2 (pinned) + `qemu/build` (ignored) |
 | `patches/qemu/` | the complete QEMU delta as a 5-patch series (machine, sOTP/OTPC, GIC-600 TYPER, sdhci fixes, eMMC/RPMB) + README / pc-bios stub list |
-| `scripts/` | QIDB/eMMC image builders, demo runners, OTP/RPMB monitors, `burn-fuse.py`, `optee-rpmb-key.py`, `optee-rpmb-test/` kit, `qemu-prepare.sh` (apply the QEMU patch series) |
-| `keys/` | rehearsal keys (`rehearsal-sign.pem`, `qidb-fp.bin`) — **rehearsal only** |
+| `scripts/` | IDB/eMMC image builders (`mkidb.py`, `mkemmc.py`), demo runners, OTP/RPMB monitors, `burn-fuse.py`, `optee-rpmb-key.py`, `optee-rpmb-test/` kit, `qemu-prepare.sh` (apply the QEMU patch series) |
+| `keys/` | rehearsal keys (`rehearsal-sign.pem`, `idb-fp.bin` = vendor OTP_RSA_HASH) — **rehearsal only** |
 | `evidence/` | captured logs of the passing runs |
 | `patches-suggested/` | source-fix patches validated in scratch builds (SPL↔BL31 slots / TEE FDT args, SPL early FDT relocation) |
 | `docs/` | notes (PSCI core2+) + the chronological status log |
 | `imgs/`, `logs/`, `qemu/` | generated / gitignored |
 
-Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl31-warmboot=ADDR,bl31-param-slot=on|off`.
+Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl31-warmboot=ADDR,bl31-param-slot=on|off`.  `bootrom-idb` takes a vendor IDB (idblock); with it unset the BootROM reads the IDB from the attached eMMC image at LBA64 (same slot as silicon).
 
 ## What the machine models
 
 | block | where | fidelity |
 | --- | --- | --- |
-| BootROM logic | in-machine C (`patches/qemu/0001` → `hw/arm/rk3588_reh.c`) | fuse-gated container verify, ATAG fabrication, trampoline |
+| BootROM logic | in-machine C (`patches/qemu/0001` → `hw/arm/rk3588_reh.c`) | vendor IDB (RKNS/RKSS) parse + OTP_RSA_HASH + RSA-PSS verify + payload sha256, ATAG fabrication, trampoline |
 | OTPC (sOTP) | one `rk3588-otpc`: secure window @0xfe3a0000 + non-secure window @0xfecc0000 | FSM (AUTO_CTRL/AUTO_EN/INT_ST/DOUT0-7 burst/PDIN0) + 5.10 `rockchip-otp` nvmem; **one** shared 0x400-word one-shot-OR fuse array persisted to `otp-file`; NS window can only touch words 0x300..0x3FF |
-| QIDB verify | SHA-256 + RSA-4096 e=65537 PKCS#1v1.5 | fuse enable byte word[8] low byte 0xff ⇒ signed-only; fingerprint vs words 0x270..0x277 |
+| IDB verify | vendor head (2048 B): OTP_RSA_HASH = sha256(head+0x200, k+48) vs words 0x270..0x277; RSA-PSS (SHA-256, MGF1-SHA-256, sLen=32) over sha256(head[0..0x600]); payload sha256 descriptors (FlashData/FlashBoot) | fuse enable byte word[8] low byte 0xff ⇒ signed-only ("RKSS"); unsigned "RKNS" accepted only with the fuse off |
 | CRU PLL / CRU window | io shim @0xfd7c0000 | 9 PLL lock status words; stateful CRU window @0xfd7c0000 (gate-status mirror) for the vendor TEE clk path |
 | SD/eMMC host | upstream generic-sdhci @0xfe2e0000 + `sd-card-mmc` | JEDEC eMMC (EXT_CSD, CMD6, Auto-CMD23), SPL+5.10 both attach; **RPMB partition**: CMD6 PARTITION_CONFIG routing, JEDEC frames with HMAC-SHA256, write counter, key programming, persistent `rpmb-file` |
 | SD slot 0xfe2c0000 | catch-all sink | read-0 == empty slot (SPL logs like the board) |
@@ -154,13 +157,34 @@ Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl
 
 Both patches are marked `RK3588-reh` inline in `qemu/hw/sd/sdhci.c` (patch `patches/qemu/0004-*.patch`).
 
-## QIDB container (deliberate deviation)
+## Vendor IDB (the Rockchip "new IDB") — modelled format
 
-Vendor LDR bit-format + vendor signing blobs were unavailable/undecoded on purpose — QIDB is our own clean container the in-machine BootROM understands; payload layout and fuse semantics mirror the real contract (`scripts/mkqidb.py` ↔ BootROM C byte-identical offsets). Documented as a fidelity gap, not a claim of vendor equivalence.
+`qemu/`'s BootROM consumes the real vendor artifact: the **idblock** produced by
+`boot_merger idb -l -n` from the loader and signed by `rk_sign_tool sb --idb`
+(the bytes a real RK3588 reads from eMMC LBA64).  The layout and the
+verification steps were reverse-engineered from the vendor tools/binaries and
+cross-checked against the Firefly SDK secure-boot docs:
+
+- head (2048 B): `RKNS` (unsigned) / `RKSS` (signed); flags @0x0c (bit4/bit5 =
+  RSA-2048/4096); hash descriptors @0x78 (stride 0x58: start sector, sector
+  count, index, sha256) for FlashData (TPL/DDR init) and FlashBoot (SPL);
+  `n` (little-endian) @0x200, then `e` (65537), `c[16]`, 0x15 — the "otp
+  data" whose SHA-256 is the OTP_RSA_HASH; signature @0x600 = RSASSA-PSS
+  (`hard_sign_pss`) over SHA-256(head[0..0x600]) with sLen = 32.
+- BootROM: verify with the fuse on: signature + OTP_RSA_HASH + every payload
+  hash; fuse off: payload hashes only, unsigned `RKNS` boots; load FlashBoot
+  (SPL) at 0 and start it.
+
+Remaining fidelity gaps: the TPL/DDR-init stage (FlashData, `TPL_TEXT_BASE`
+0xff001000) is hash-verified but not executed (rehearsal DRAM is
+pre-initialised); the USB-download path (`sl --loader` on the `LDR ` loader —
+its flash head is obfuscated) is not consumed — the BootROM model reads the
+idblock; the hw crypto engine is not modelled (the rehearsal SPL uses the
+software path).
 
 ## Persistent state files
 
-- `imgs/otp.bin` — 4 KiB OTP fuse array (0x400 LE u32 words); word[8] low byte 0xff = secure-boot enable, words 0x270..0x277 = QIDB pubkey fingerprint, words 0x300..0x3FF = non-secure area, word 0x104 = rehearsal HUK (RPMB key derivation).
+- `imgs/otp.bin` — 4 KiB OTP fuse array (0x400 LE u32 words); word[8] low byte 0xff = secure-boot enable, words 0x270..0x277 = vendor OTP_RSA_HASH (sha256 of the IDB head "otp data"; `mkidb.py --hash-out` / `rk_sign_tool otp --hash`), words 0x300..0x3FF = non-secure area, word 0x104 = rehearsal HUK (RPMB key derivation).
 - `imgs/rpmb.bin` — 512-byte header (`RPMBREH1`, BE version/data-size/write-counter/key_set, 32-byte auth key) + 2 MiB RPMB data area.
 
 `scripts/otp-rpmb-monitor.py show --data 1` decodes them; `watch` prints live OTP/RPMB events with decoded diffs (samples in `evidence/otp-monitor.log`, `evidence/rpmb-monitor.log`).
@@ -169,7 +193,7 @@ Vendor LDR bit-format + vendor signing blobs were unavailable/undecoded on purpo
 
 ### Implemented and verified
 
-- BootROM fuse gate (RSA-4096 QIDB, enable byte, fingerprint) — gate matrix A–H.
+- BootROM fuse gate (vendor IDB: RSA-PSS head signature, OTP_RSA_HASH, payload sha256, enable byte) — gate matrix A–H.
 - Signed SPL + signed FIT (RSA-2048, `SPL_FIT_SIGNATURE`, conf signature, 6 images `sha256 + OK`) → BL31 → OP-TEE → U-Boot proper; one-byte tamper rejected (M3 crown).
 - OTP/OTPC model: secure/NS windows, one-shot-OR, FSM, 5.10 nvmem, `burn-fuse.py`, monitor.
 - OP-TEE `CFG_RPMB_FS=y` + eMMC RPMB model + tee-supplicant (`RPMB_EMU=0`) + AVB TA secure storage E2E (rollback index, persist value).
@@ -182,7 +206,7 @@ Vendor LDR bit-format + vendor signing blobs were unavailable/undecoded on purpo
 3. **HW crypto (crypto@fe370000) and keyladder/hdcp (0xfe37xxxx) not modeled**: the signed chain uses software RSA/SHA (`RSA_SOFTWARE_EXP`); vendor SPL uses the hw engine; vendor BL31 only tolerates keyladder/hdcp timeouts.
 4. **Board BL31 leg**: source SPL + board BL31 stalls in the opteed SP-framework (needs the vendor MiniLoader SPL); the carried configuration is source SPL + source BL31.
 5. **u-boot-side OTP/nvmem driver mismatch** (product note): `rockchip_otp` matches `rockchip,rk3588-otp` while the DTS has `secure-otp@fe3a0000 / rockchip,rk3588-secure-otp` and `CONFIG_ROCKCHIP_EFUSE` is off → `can't get otp device, ret=-19`.
-6. **Productionization**: key management / real fuse-burn flow (rehearsal keys only); QIDB is our own container, not the vendor LDR format.
+6. **Productionization**: key management / real fuse-burn flow (rehearsal keys only); the USB-download loader path (`sl --loader`/`LDR ` flash head) and the TPL/DDR-init stage are not modelled.
 7. **Misc fidelity**: `scmi-smc` unhandled; sdhci/dwcmshc vendor quirks land in RAZ/WI.
 
 ## Fidelity notes
@@ -190,7 +214,7 @@ Vendor LDR bit-format + vendor signing blobs were unavailable/undecoded on purpo
 - `crypto@fe370000` (hw SHA engine) not modeled — vendor SPL uses it; rehearsal SPL uses SW.
 - keyladder/hdcp not modeled (vendor BL31 timeouts tolerated).
 - `scmi-smc` unhandled (clk goes via direct CRU).
-- QIDB is a clean container of our own (documented deviation).
+- IDB = vendor idblock (RKNS/RKSS) from eMMC LBA64 / `bootrom-idb=`; TPL/DDR-init execution and the USB loader path are not modelled.
 - sdhci host = generic-sdhci + SD/eMMC card model; dwcmshc vendor-reg quirks tolerated.
 
 ## More docs

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # mklinuxdemo.sh — (re)build imgs/emmc-linux.img: the E-milestone demo image.
 #
-# source SPL (qidb-patched) + source unsigned FIT proper (abpack) +
+# source SPL (idb-patched) + source unsigned FIT proper (abpack) +
 # boot_a ext4 carrying the vendor 5.10.226-kdev Image, rk3588-dc-a588 dtb
 # and a boot.scr that runs booti with rehearsal bootargs; rootfs_a gets the
 # product's prebuilt ext4 rootfs (deploy/rootfs.img) with rw mount (the
@@ -40,11 +40,11 @@ mkfs.ext4 -q -F -d "$WD" "$WD.img" 56M
 rm -rf "$WD"
 
 python3 scripts/mkemmc.py -o imgs/emmc-linux.img \
-    --idb imgs/qidb-patched.bin \
+    --idb imgs/idb-patched.bin \
     --uboot "$UBB/abpack/uboot-ab-src.img" \
     --rootfs-a "$RS" --gib 8
 # boot_a first LBA = 0x8000 => byte 16 MiB (see scripts/mkemmc.py LAYOUT)
 dd if="$WD.img" of=imgs/emmc-linux.img bs=1M seek=16 conv=notrunc status=none
 rm -f "$WD.img"
 echo "imgs/emmc-linux.img rebuilt"
-echo "launch: ./qemu/build/qemu-system-aarch64 -M rk3588-reh,bootrom-idb=imgs/qidb-patched.bin,otp-file=imgs/otp.bin,bl31-warmboot=0xff100000 -cpu cortex-a55 -smp 2 -m 2688 -nodefaults -display none -serial file:/tmp/l.log -drive if=none,id=mmc,format=raw,file=imgs/emmc-linux.img"
+echo "launch: ./qemu/build/qemu-system-aarch64 -M rk3588-reh,bootrom-idb=imgs/idb-patched.bin,otp-file=imgs/otp.bin,bl31-warmboot=0xff100000 -cpu cortex-a55 -smp 2 -m 2688 -nodefaults -display none -serial file:/tmp/l.log -drive if=none,id=mmc,format=raw,file=imgs/emmc-linux.img"
