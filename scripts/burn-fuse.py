@@ -29,7 +29,7 @@ def main():
     ap.add_argument("--enable-secure-boot", action="store_true",
                     help="burn word[8] |= 0xff (secure boot enable byte)")
     ap.add_argument("--fingerprint-from", metavar="BIN",
-                    help="32-byte file (mkqidb --fingerprint-out) burned to words 0x270..0x277")
+                    help="32-byte file (mkidb --hash-out / keys/idb-fp.bin) burned to words 0x270..0x277")
     ap.add_argument("--idb", metavar="FILE",
                     help="compute OTP_RSA_HASH from a signed vendor IDB (mkidb output)")
     ap.add_argument("--word", action="append", default=[], metavar="IDX=VAL",

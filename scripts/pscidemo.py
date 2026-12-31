@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pscidemo.py — C-2 PSCI/SMP wake rehearsal demo.
 
-Boots the source chain (qidb-patched + emmc-demo) with the machine's
+Boots the source chain (idb-patched + emmc-demo) with the machine's
 bl31-warmboot wake hook enabled, interrupts autoboot into the u-boot
 shell, and issues a real guest-side PSCI-style power write:
   mw 0xfd8d8014 0x00080008     (PMU2_CPU_AUTO_PWR_CON(1), sft-wakeup)

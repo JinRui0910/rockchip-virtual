@@ -3,7 +3,7 @@
 
 Boots the full source chain with bl31-warmboot enabled and the vendor
 5.10.226-kdev kernel + dtb + production rootfs.img staged on the emmc
-demo layout (imgs/emmc-linux.img: qidb-patched SPL -> signed-off source
+demo layout (imgs/emmc-linux.img: idb-patched SPL -> signed-off source
 FIT(uboot) -> bl31 2.13 -> optee -> u-boot proper -> boot.scr(ext4 boot_a)
 -> booti Image+dtb -> root=/dev/mmcblk0p4 (rootfs_a partition)).
 
