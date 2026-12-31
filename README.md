@@ -106,6 +106,53 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # decode otp.bin / rpmb.bin
 
 `scripts/shelldemo.py` and `scripts/pscidemo.py` expect `imgs/emmc-demo.img`; `scripts/mkbootfs-demo.sh` rebuilds its `boot_a` payload (ext4 with `boot.scr`).
 
+### Manual boot
+
+The chain is image-driven: the machine only needs the eMMC drive. The BootROM
+reads the vendor IDB at LBA64, SPL loads the FIT from the `uboot` partition, and
+BL31 / OP-TEE / U-Boot / Linux follow automatically. To boot by hand:
+
+```sh
+# headless: serial -> logs/boot.log
+./qemu/build/qemu-system-aarch64 \
+  -M rk3588-reh,otp-file=imgs/otp.bin \
+  -cpu cortex-a55 -smp 4 -m 2048 -nodefaults -display none \
+  -serial file:logs/boot.log \
+  -drive if=none,id=mmc,format=raw,file=imgs/emmc.img
+
+# interactive: serial console + QEMU monitor on the terminal
+./qemu/build/qemu-system-aarch64 \
+  -M rk3588-reh,otp-file=imgs/otp.bin \
+  -cpu cortex-a55 -smp 4 -m 2048 -nodefaults -display none \
+  -serial mon:stdio \
+  -drive if=none,id=mmc,format=raw,file=imgs/emmc.img
+```
+
+- Change `file=` to boot another image: `imgs/emmc-demo.img` ends at the U-Boot
+  `=>` prompt; `imgs/emmc-linux.img` goes to Linux (add
+  `bl31-warmboot=0xff100000` to `-M` and use `-m 2688` for that image).
+- Without `bootrom-idb=`, the BootROM reads the IDB from LBA64. Adding
+  `bootrom-idb=imgs/idb-signed.bin` to `-M` overrides it (try another IDB or
+  signature without rebuilding the image).
+- `-serial mon:stdio` multiplexes serial and monitor: Ctrl-A C switches to the
+  monitor, Ctrl-A X quits QEMU, Ctrl-C goes to the guest. U-Boot runs with
+  `bootdelay=0`, so interrupt autoboot by sending Ctrl-C repeatedly from
+  reset; the `emmc-demo` image reaches `=>` anyway.
+- Linux console: wait for `a588 login:` on the serial line. The rehearsal
+  rootfs logs in as `root` with `IMAGE_ROOT_PASSWORD` from the product repo's
+  `conf/site.local.conf` (currently `cemos`).
+- The same knobs are available in `run.sh`:
+
+```sh
+MACHINE=rk3588-reh,otp-file=imgs/otp.bin,bl31-warmboot=0xff100000 \
+MEM=2688 IMG=imgs/emmc-linux.img SERIAL=stdio ./scripts/run.sh
+```
+
+`MACHINE`, `IMG`, `MEM`, `SMP` and `SERIAL` (`file` or `stdio`) can be
+overridden; `MACHINE` defaults to `rk3588-reh,otp-file=imgs/otp.bin`, `IMG` to
+`imgs/emmc.img`. The image itself can be built by hand with `scripts/mkidb.py`
+and `scripts/mkemmc.py` as shown above.
+
 ## Repository layout
 
 | path | contents |

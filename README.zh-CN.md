@@ -101,6 +101,39 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 
 `scripts/shelldemo.py` 与 `scripts/pscidemo.py` 需要 `imgs/emmc-demo.img`；`scripts/mkbootfs-demo.sh` 会重建它的 `boot_a` 载荷（含 `boot.scr` 的 ext4）。
 
+### 手动启动
+
+整条链由镜像驱动：机器只需要挂上 eMMC。BootROM 从 LBA64 读 vendor IDB，SPL 从 `uboot` 分区加载 FIT，之后 BL31 / OP-TEE / U-Boot / Linux 自动接力。手动启动就是直接起 QEMU：
+
+```sh
+# 无头：串口输出到 logs/boot.log
+./qemu/build/qemu-system-aarch64 \
+  -M rk3588-reh,otp-file=imgs/otp.bin \
+  -cpu cortex-a55 -smp 4 -m 2048 -nodefaults -display none \
+  -serial file:logs/boot.log \
+  -drive if=none,id=mmc,format=raw,file=imgs/emmc.img
+
+# 交互式：串口控制台 + QEMU monitor 接到当前终端
+./qemu/build/qemu-system-aarch64 \
+  -M rk3588-reh,otp-file=imgs/otp.bin \
+  -cpu cortex-a55 -smp 4 -m 2048 -nodefaults -display none \
+  -serial mon:stdio \
+  -drive if=none,id=mmc,format=raw,file=imgs/emmc.img
+```
+
+- 换 `file=` 即可启动别的镜像：`imgs/emmc-demo.img` 最后停在 U-Boot `=>` 提示符；`imgs/emmc-linux.img` 会一路进 Linux（对这张镜像把 `-M` 加上 `bl31-warmboot=0xff100000` 并用 `-m 2688`）。
+- 不写 `bootrom-idb=` 时 BootROM 读 LBA64 的 IDB；在 `-M` 里加 `bootrom-idb=imgs/idb-signed.bin` 可以覆盖（不用重建镜像就能试另一个 IDB 或签名）。
+- `-serial mon:stdio` 是串口 + monitor 复用：Ctrl-A C 切 monitor，Ctrl-A X 退出 QEMU，Ctrl-C 发给 guest。U-Boot 的 `bootdelay=0`，要打断自动启动就从上电起反复发 Ctrl-C；`emmc-demo` 这张镜像本身也会走到 `=>`。
+- Linux 控制台：串口出现 `a588 login:` 后，用 `root` 登录，口令取产品仓库 `conf/site.local.conf` 的 `IMAGE_ROOT_PASSWORD`（当前为 `cemos`）。
+- `run.sh` 也支持同样的参数：
+
+```sh
+MACHINE=rk3588-reh,otp-file=imgs/otp.bin,bl31-warmboot=0xff100000 \
+MEM=2688 IMG=imgs/emmc-linux.img SERIAL=stdio ./scripts/run.sh
+```
+
+`MACHINE`、`IMG`、`MEM`、`SMP`、`SERIAL`（`file` 或 `stdio`）都可覆盖；默认 `MACHINE=rk3588-reh,otp-file=imgs/otp.bin`、`IMG=imgs/emmc.img`。镜像本身可以用上面的 `scripts/mkidb.py` + `scripts/mkemmc.py` 手工拼出来。
+
 ## 仓库布局
 
 | 路径 | 内容 |
