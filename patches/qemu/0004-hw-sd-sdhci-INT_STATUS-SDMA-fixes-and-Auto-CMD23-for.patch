@@ -1,0 +1,112 @@
+From 010c5cea4d297f19d38444bf37bff7557b14f2d9 Mon Sep 17 00:00:00 2001
+From: rk3588-qemu <rehearsal@local>
+Date: Thu, 31 Dec 2026 14:16:15 +0800
+Subject: [PATCH 4/5] hw/sd/sdhci: INT_STATUS/SDMA fixes and Auto-CMD23 for the
+ eMMC model
+
+- INT_STATUS status bits are set by hardware regardless of NISEN (enable
+  only gates the interrupt line); u-boot polls INT_STATUS raw.
+- resume an SDMA multi-block stream after a page-boundary split (the SYSAD
+  reprogram while TRANSFERRING_DATA was ignored).
+- Auto-CMD23: when ACMD23 is set in the transfer mode, prepend CMD23 with
+  the Argument-2 block count before multi-block CMD18/CMD25 (the 5.10
+  dwcmshc driver relies on this and sends no CMD12), and include ACMD23
+  in SDHC_TRNMOD_MASK.
+---
+ hw/sd/sdhci-internal.h |  4 +++-
+ hw/sd/sdhci.c          | 53 ++++++++++++++++++++++++++++++++++++++----
+ 2 files changed, 52 insertions(+), 5 deletions(-)
+
+diff --git a/hw/sd/sdhci-internal.h b/hw/sd/sdhci-internal.h
+index 5f3765f..671d3f4 100644
+--- a/hw/sd/sdhci-internal.h
++++ b/hw/sd/sdhci-internal.h
+@@ -46,7 +46,9 @@
+ #define SDHC_TRNS_ACMD23               0x0008 /* since v3 */
+ #define SDHC_TRNS_READ                 0x0010
+ #define SDHC_TRNS_MULTI                0x0020
+-#define SDHC_TRNMOD_MASK               0x0037
++#define SDHC_TRNMOD_MASK               0x003F /* include ACMD23 (0x08): the
++                         * 5.10 dwcmshc driver sets Auto-CMD23 for CMD18/25 and
++                         * relies on the controller to send CMD23 with ARGUMENT2 */
+ 
+ /* R/W Command Register 0x0 */
+ #define SDHC_CMDREG                    0x0E
+diff --git a/hw/sd/sdhci.c b/hw/sd/sdhci.c
+index 40473b0..a030a5f 100644
+--- a/hw/sd/sdhci.c
++++ b/hw/sd/sdhci.c
+@@ -335,6 +335,26 @@ static void sdhci_send_command(SDHCIState *s)
+     request.cmd = s->cmdreg >> 8;
+     request.arg = s->argument;
+ 
++    /*
++     * RK3588-reh: Auto-CMD23.  When ACMD23 is set in the transfer mode
++     * and a data command is issued, the controller prepends CMD23
++     * (SET_BLOCK_COUNT) whose argument is the SDMA/Argument-2 register.
++     * The vendor 5.10 dwcmshc driver uses this (host->flags AUTO_CMD23,
++     * mrq->sbc) and does NOT send CMD12 after the transfer; the card
++     * returns to transfer state after the counted blocks.  Without this
++     * the card's multi_blk_cnt stayed 0 -> state stuck in
++     * receivingdata/sendingdata -> the next data command was rejected
++     * ("MMCCMD 25 receivingdata ... r -2") and the block layer reported
++     * "I/O error, dev mmcblk0 ... WRITE" (rootfs rw writes).
++     */
++    if ((s->trnmod & SDHC_TRNS_ACMD23) &&
++        (s->cmdreg & SDHC_CMD_DATA_PRESENT)) {
++        SDRequest r23;
++        uint8_t rsp23[16];
++        r23.cmd = 0x17; /* CMD23 SET_BLOCK_COUNT */
++        r23.arg = s->sdmasysad; /* Argument-2: block count written by the driver */
++        sdbus_do_command(&s->sdbus, &r23, rsp23);
++    }
+     trace_sdhci_send_command(request.cmd, request.arg);
+     rlen = sdbus_do_command(&s->sdbus, &request, response);
+ 
+@@ -658,9 +678,14 @@ static void sdhci_sdma_transfer_multi_blocks(SDHCIState *s)
+     if (s->blkcnt == 0) {
+         sdhci_end_transfer(s);
+     } else {
+-        if (s->norintstsen & SDHC_NISEN_DMA) {
+-            s->norintsts |= SDHC_NIS_DMA;
+-        }
++        /*
++         * RK3588-reh fix: INT_STATUS bits are set by hardware regardless
++         * of the interrupt *enable* register; the enable only gates the
++         * signal line (see sdhci_update_irq). u-boot polls INT_STATUS
++         * without enabling SDHC_NISEN_DMA, so gating the status here
++         * dead-locks multi-block SDMA at every 512KB boundary.
++         */
++        s->norintsts |= SDHC_NIS_DMA;
+         sdhci_update_irq(s);
+     }
+ }
+@@ -1152,7 +1177,27 @@ sdhci_write(void *opaque, hwaddr offset, uint64_t val, unsigned size)
+ 
+     switch (offset & ~0x3) {
+     case SDHC_SYSAD:
+-        if (!TRANSFERRING_DATA(s->prnsts)) {
++        if (TRANSFERRING_DATA(s->prnsts) && s->blkcnt &&
++            (s->blksize & BLOCK_SIZE_MASK) &&
++            SDHC_DMA_TYPE(s->hostctl1) == SDHC_CTRL_SDMA) {
++            /*
++             * RK3588-reh: resume an SDMA multi-block stream after a
++             * page-boundary DMA_END. Drivers that follow the SDHCI
++             * interrupt protocol (u-boot spl: clear DMA bit, reprogram
++             * SDHCI_DMA_ADDRESS with one 32-bit write) land here: the
++             * controller still marks the transfer active, so the idle
++             * path below refuses the write and the stream would stall
++             * forever (blkcnt > 0, no timer armed, INT_STATUS silent).
++             */
++            if (value) {
++                s->sdmasysad = value;
++                if (s->trnmod & SDHC_TRNS_MULTI) {
++                    sdhci_sdma_transfer_multi_blocks(s);
++                } else {
++                    sdhci_sdma_transfer_single_block(s);
++                }
++            }
++        } else if (!TRANSFERRING_DATA(s->prnsts)) {
+             s->sdmasysad = (s->sdmasysad & mask) | value;
+             MASKED_WRITE(s->sdmasysad, mask, value);
+             /* Writing to last byte of sdmasysad might trigger transfer */
