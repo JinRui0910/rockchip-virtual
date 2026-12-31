@@ -1,7 +1,7 @@
-From 77c7cded8876f8bf881a35b7a30e403c49716fb0 Mon Sep 17 00:00:00 2001
+From 64aa2959bc0c6430dd48ba0e2fbe523cddb4d193 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
-Date: Thu, 31 Dec 2026 15:53:35 +0800
-Subject: [PATCH 1/5] hw/arm: add rk3588-reh secure-boot rehearsal machine
+Date: Thu, 31 Dec 2026 16:40:42 +0800
+Subject: [PATCH 1/6] hw/arm: add rk3588-reh secure-boot rehearsal machine
 
 Adds the rk3588-reh QEMU machine: Rockchip RK3588 BootROM/boot-chain
 rehearsal host.  The BootROM parses and verifies the vendor "new IDB"
@@ -10,15 +10,16 @@ OTP_RSA_HASH = sha256(head otp data) against OTP words 0x270..0x277,
 RSA-PSS head signature (hard_sign_pss) over sha256(head[0..0x600]),
 payload sha256 descriptors, fuse enable byte; it reads the IDB from
 eMMC LBA64 (or bootrom-idb=).  Also ATAG fabrication, trampoline,
-fuse/OTP + eMMC/RPMB wiring.  Machine options: bootrom-idb, otp-file,
-rpmb-file, bl31-warmboot, bl31-param-slot.
+fuse/OTP + eMMC/RPMB wiring and the crypto@fe370000 hash-engine device
+(qdev "rk3588-crypto", see the crypto patch).  Machine options:
+bootrom-idb, otp-file, rpmb-file, bl31-warmboot, bl31-param-slot.
 
 Register hw/arm/rk3588_reh.c in hw/arm/Kconfig and hw/arm/meson.build.
 ---
  hw/arm/Kconfig      |    6 +
  hw/arm/meson.build  |    2 +
- hw/arm/rk3588_reh.c | 1690 +++++++++++++++++++++++++++++++++++++++++++
- 3 files changed, 1698 insertions(+)
+ hw/arm/rk3588_reh.c | 1697 +++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 1705 insertions(+)
  create mode 100644 hw/arm/rk3588_reh.c
 
 diff --git a/hw/arm/Kconfig b/hw/arm/Kconfig
@@ -50,10 +51,10 @@ index 68245d3..ac2b666 100644
 +arm_ss.add(when: 'CONFIG_ARM_RK3588_REH', if_true: files('rk3588_reh.c'))
 diff --git a/hw/arm/rk3588_reh.c b/hw/arm/rk3588_reh.c
 new file mode 100644
-index 0000000..f1825bc
+index 0000000..4f1bb81
 --- /dev/null
 +++ b/hw/arm/rk3588_reh.c
-@@ -0,0 +1,1690 @@
+@@ -0,0 +1,1697 @@
 +/*
 + * rk3588-reh: RK3588 boot-chain rehearsal machine.
 + *
@@ -1610,6 +1611,13 @@ index 0000000..f1825bc
 +            sysbus_connect_irq(sbd, 0,
 +                               qemu_allocate_irqs(sink_irq, NULL, 1)[0]);
 +        }
++    }
++
++    /* crypto v2 hash engine @0xfe370000 (vendor SPL CONFIG_SPL_FIT_HW_CRYPTO) */
++    {
++        DeviceState *crypto = qdev_new("rk3588-crypto");
++        sysbus_realize_and_unref(SYS_BUS_DEVICE(crypto), &error_fatal);
++        sysbus_mmio_map(SYS_BUS_DEVICE(crypto), 0, 0xfe370000ULL);
 +    }
 +
 +    dinfo = drive_get(IF_NONE, 0, 0);

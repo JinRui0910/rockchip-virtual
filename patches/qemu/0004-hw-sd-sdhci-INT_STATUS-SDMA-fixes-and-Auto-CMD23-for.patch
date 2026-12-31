@@ -1,7 +1,7 @@
-From f555c758ba2621059f3d162684403ffe9b00d770 Mon Sep 17 00:00:00 2001
+From f82bfef8c28797745ceb443119e848217bc99484 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
-Date: Thu, 31 Dec 2026 15:53:35 +0800
-Subject: [PATCH 4/5] hw/sd/sdhci: INT_STATUS/SDMA fixes and Auto-CMD23 for the
+Date: Thu, 31 Dec 2026 16:40:42 +0800
+Subject: [PATCH 4/6] hw/sd/sdhci: INT_STATUS/SDMA fixes and Auto-CMD23 for the
  eMMC model
 
 - INT_STATUS status bits are set by hardware regardless of NISEN (enable

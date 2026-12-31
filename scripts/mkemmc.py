@@ -55,6 +55,60 @@ def header_bytes(my_lba, alt_lba, first_usable, last_usable, disk_guid,
     return core
 
 
+
+def fit_unaligned_data_positions(fit_path):
+    """Return [(image, data-position)] for FIT image data not 512-aligned.
+
+    The SPL's external-FIT-data path (Rockchip fork, spl_fit_image_load)
+    allocates its temporary buffer for the payload length only, while the
+    block read is sector-rounded (payload + alignment overhead) and the
+    hash covers the payload from load_ptr + overhead.  With the hardware
+    hash path (CONFIG_SPL_FIT_HW_CRYPTO) the crypto driver allocates its
+    hash cache between read and hash, landing in that overflow and
+    corrupting the hashed tail -> "Bad hash".  There is no u-boot fix in
+    this tree, so the rehearsal requires every FIT image data-position to
+    be sector aligned (the Dec-30 abpack FIT aligns at 0x400).
+    """
+    d = open(fit_path, "rb").read()
+    if len(d) < 40 or d[:4] != b"\xd0\x0d\xfe\xed":
+        return None
+    magic, total, off_struct, off_str, off_rsv, ver, last, cpuid, sz_str, sz_st = \
+        struct.unpack(">10I", d[:40])
+    strings = d[off_str:off_str + sz_str]
+    bad = []
+    pos = off_struct
+    path = []
+    while pos + 4 <= len(d):
+        tok, = struct.unpack_from(">I", d, pos)
+        pos += 4
+        if tok == 1:  # BEGIN_NODE
+            end = d.find(b"\0", pos)
+            if end < 0:
+                break
+            path.append(d[pos:end].decode(errors="replace"))
+            pos = (end + 1 + 3) & ~3
+        elif tok == 2:  # END_NODE
+            if path:
+                path.pop()
+        elif tok == 3:  # PROP
+            plen, noff = struct.unpack_from(">II", d, pos)
+            pos += 8
+            pn = strings[noff:].split(b"\0", 1)[0].decode(errors="replace")
+            if len(path) >= 2 and path[-2] == "images" and pn == "data-position" \
+                    and plen == 4:
+                v, = struct.unpack_from(">I", d, pos)
+                if v % SECT:
+                    bad.append((path[-1], v))
+            pos = (pos + plen + 3) & ~3
+        elif tok == 4:  # NOP
+            continue
+        elif tok == 9:  # END
+            break
+        else:
+            break
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--out", required=True)
@@ -63,6 +117,22 @@ def main():
     ap.add_argument("--rootfs-a", help="optional rootfs image bytes")
     ap.add_argument("--gib", type=int, default=8)
     args = ap.parse_args()
+
+    if args.uboot:
+        bad = fit_unaligned_data_positions(args.uboot)
+        if bad is None:
+            sys.exit("%s: not a FIT image (no FDT at start)" % args.uboot)
+        if bad:
+            sys.exit("FIT %s has sector-unaligned image data positions: %s\n"
+                     "  the SPL external-data buffer is sized for the payload"
+                     " only while the block read is sector-rounded (payload +"
+                     " alignment overhead); with SPL_FIT_HW_CRYPTO the crypto"
+                     " driver's hash-cache malloc lands in that overflow and"
+                     " corrupts the hashed tail.\n"
+                     "  rebuild the FIT with 512-byte aligned data (the"
+                     " current abpack FIT aligns at 0x400)."
+                     % (args.uboot,
+                        ", ".join("%s@0x%x" % (n, p) for n, p in bad)))
 
     total = args.gib * (1024 ** 3 // SECT)
     nent = len(LAYOUT)

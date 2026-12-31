@@ -8,7 +8,7 @@ A QEMU machine (`rk3588-reh`) that boots the vendor-tree **U-Boot SPL (source bu
 
 With the source-mode configuration it reaches U-Boot proper and then Linux userspace. This repository is the **rehearsal host for the DC-A588 secure-boot story**; **nothing here ever touches the real device fuses** — OTP and RPMB are model state files (`imgs/otp.bin`, `imgs/rpmb.bin`).
 
-Base: upstream **QEMU v8.2.2** as a git submodule (`qemu/`); the complete QEMU delta is a 5-patch series in `patches/qemu/`.
+Base: upstream **QEMU v8.2.2** as a git submodule (`qemu/`); the complete QEMU delta is a 6-patch series in `patches/qemu/`.
 
 ## Status at a glance
 
@@ -38,7 +38,8 @@ The secure-boot fuse is **off** in the checked-in model state (`imgs/otp.bin` wo
 `qemu/` is a git submodule pinned to upstream **QEMU v8.2.2**
 (`11aa0b1ff115b86160c4d37e7c37e6a6b13b77ea`); all QEMU changes are the patch
 series under `patches/qemu/` (rehearsal machine, sOTP/OTPC model, GIC-600
-TYPER property, sdhci fixes + Auto-CMD23, eMMC/RPMB card model).
+TYPER property, sdhci fixes + Auto-CMD23, eMMC/RPMB card model, crypto v2
+hash engine).
 
 ```sh
 git submodule update --init --depth 1 qemu   # fetch QEMU v8.2.2 (pinned)
@@ -110,7 +111,7 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # decode otp.bin / rpmb.bin
 | path | contents |
 | --- | --- |
 | `qemu/` | git submodule: upstream QEMU v8.2.2 (pinned) + `qemu/build` (ignored) |
-| `patches/qemu/` | the complete QEMU delta as a 5-patch series (machine, sOTP/OTPC, GIC-600 TYPER, sdhci fixes, eMMC/RPMB) + README / pc-bios stub list |
+| `patches/qemu/` | the complete QEMU delta as a 6-patch series (machine, sOTP/OTPC, GIC-600 TYPER, sdhci fixes, eMMC/RPMB, crypto hash engine) + README / pc-bios stub list |
 | `scripts/` | IDB/eMMC image builders (`mkidb.py`, `mkemmc.py`), demo runners, OTP/RPMB monitors, `burn-fuse.py`, `optee-rpmb-key.py`, `optee-rpmb-test/` kit, `qemu-prepare.sh` (apply the QEMU patch series) |
 | `keys/` | rehearsal keys (`rehearsal-sign.pem`, `idb-fp.bin` = vendor OTP_RSA_HASH) — **rehearsal only** |
 | `evidence/` | captured logs of the passing runs |
@@ -135,6 +136,7 @@ Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl
 | PMU status ack | SYSGRF 0xfd58c38c + PMU_BASE+0x8080 | auto-asserted nonboot-cpu-down handshake; PMU2_CPU_AUTO_PWR_CON wake hook (`bl31-warmboot`) |
 | GICv3 | upstream `arm-gicv3` + `gic600-typer` property patch | GICD@0xfe600000, GICR@0xfe680000, LPI frames |
 | TRNG_V1 | @0xfe378000 | VERSION=0x46BC, ISTAT.RAND_RDY, CTRL kick reseeds 8 RAND words from host entropy |
+| crypto v2 | `rk3588-crypto` @0xfe370000 | hash engine (HASH_CTL / DMA LLI START-RESTART / INT_ST / HASH_VALID / DOUT): SHA-256 streaming for the vendor SPL's `CONFIG_SPL_FIT_HW_CRYPTO` path; cipher/PKA/RNG engines not modelled |
 | SARADC | stub @0xfec10000 | floating input returns full scale (no phantom download-key press) |
 | PMU MCU etc. | not modeled | per standing decision: no user-facing MCU on this SoC |
 | catch-all sink | 0x80000000–0xffffffff RAZ/WI, **priority -1** | holes only: real RAM + every modelled device |
@@ -148,7 +150,8 @@ Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl
 - **A/B**: the `uboot` partition is shared; misc `AvbABData` @+2048 must match `tools/bootctrl.py`; SPL parses it ("A/B-slot: _a, successful: 0, tries-remain: 7").
 - **OTP read path**: SPL's `.S` blob reads word 8 through the OTP_S device (`misc_otp_get_device(OTP_S=8)`, uclass MISC ioctl capability, CTRL=0x00080100 …) for `Verified-boot: 1`.
 - **SPL→BL31 handoff**: repo-patched v2017 SPL `bl31_entry` builds TF-A param chain types 0x101/0x102/0x103 with sizes 88/24/48 at 0x3fe0010, jumps BL31 with x0 = param buffer.
-- **FIT components** (`uboot-ab.img`, source-mode ITS): uboot@0x200000, atf-1 (bl31)@0x40000, atf-2@0x5f000, atf-3@0xff100000, optee@0x08400000, fdt. SPL hashes with software sha256 (`CONFIG_SPL_FIT_HW_CRYPTO` off + `SPL_SHA256_SUPPORT` on); the vendor prebuilt MiniLoaderAll uses the hw crypto engine (crypto@fe370000, not modeled).
+- **FIT components** (`uboot-ab.img`, source-mode ITS): uboot@0x200000, atf-1 (bl31)@0x40000, atf-2@0x5f000, atf-3@0xff100000, optee@0x08400000, fdt. Two SPL builds are in play: the scratch (`SPL_FIT_HW_CRYPTO` off, software sha256) and the product ubootbuild one (`SPL_FIT_HW_CRYPTO` on, hash via the modelled `rk3588-crypto` block).
+- **FIT data alignment**: the SPL's external-FIT-data path (Rockchip fork `spl_fit_image_load`) sizes its temporary buffer for the payload only while the block read is sector-rounded (payload + alignment overhead); with `SPL_FIT_HW_CRYPTO` the crypto driver's `crypto_hash_cache_alloc()` lands in that overflow and the hash covers heap garbage ("Bad hash").  With no u-boot fix in this tree, **every FIT image `data-position` must be 512-aligned** — the current abpack FIT does that at 0x400; `mkemmc.py` now refuses FITs with unaligned image data.
 
 ## QEMU upstream bugs fixed locally
 
@@ -203,7 +206,7 @@ software path).
 
 1. **Signed chain does not continue into Linux**: the E-chain image uses the unsigned source FIT; `boot.scr` loads `Image`/dtb via `ext4load`+`booti` without signature checks; the product default config has `SPL_FIT_SIGNATURE`/`FIT_SIGNATURE` off (demo keeps the shell); crown artifacts are archived (no build script) and the crown log stops at U-Boot proper ("No FIT image").
 2. **Boot-time AVB / vbootkey over RPMB**: the u-boot TEE client drops the RPC result (`0002-...diff.pending` parked); with it OP-TEE takes the legacy RPMB path but the boot breaks (GPT invalid → fastboot). The GPT has no `vbmeta` partition, so the Android AVB flow is not exercised.
-3. **HW crypto (crypto@fe370000) and keyladder/hdcp (0xfe37xxxx) not modeled**: the signed chain uses software RSA/SHA (`RSA_SOFTWARE_EXP`); vendor SPL uses the hw engine; vendor BL31 only tolerates keyladder/hdcp timeouts.
+3. **keyladder/hdcp (0xfe37xxxx) not modeled** (vendor BL31 only tolerates their timeouts).  The crypto@fe370000 **hash** engine is modelled (SHA-256 for the SPL's `CONFIG_SPL_FIT_HW_CRYPTO` path); its cipher/PKA/RNG engines are not — the signed-FIT SPL build still uses the software RSA path.
 4. **Board BL31 leg**: source SPL + board BL31 stalls in the opteed SP-framework (needs the vendor MiniLoader SPL); the carried configuration is source SPL + source BL31.
 5. **u-boot-side OTP/nvmem driver mismatch** (product note): `rockchip_otp` matches `rockchip,rk3588-otp` while the DTS has `secure-otp@fe3a0000 / rockchip,rk3588-secure-otp` and `CONFIG_ROCKCHIP_EFUSE` is off → `can't get otp device, ret=-19`.
 6. **Productionization**: key management / real fuse-burn flow (rehearsal keys only); the USB-download loader path (`sl --loader`/`LDR ` flash head) and the TPL/DDR-init stage are not modelled.
@@ -211,7 +214,7 @@ software path).
 
 ## Fidelity notes
 
-- `crypto@fe370000` (hw SHA engine) not modeled — vendor SPL uses it; rehearsal SPL uses SW.
+- `crypto@fe370000` hash engine modelled (SHA-256; vendor SPL `CONFIG_SPL_FIT_HW_CRYPTO`); cipher/PKA/RNG engines not modelled.
 - keyladder/hdcp not modeled (vendor BL31 timeouts tolerated).
 - `scmi-smc` unhandled (clk goes via direct CRU).
 - IDB = vendor idblock (RKNS/RKSS) from eMMC LBA64 / `bootrom-idb=`; TPL/DDR-init execution and the USB loader path are not modelled.

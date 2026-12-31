@@ -1,7 +1,7 @@
-From afde846a6e01c1f55741068fd2f2e900489aaff6 Mon Sep 17 00:00:00 2001
+From 459036869e680c323923e9c661e1c82b5412c225 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
-Date: Thu, 31 Dec 2026 15:53:35 +0800
-Subject: [PATCH 2/5] hw/misc: add Rockchip RK3588 sOTP (OTPC) model
+Date: Thu, 31 Dec 2026 16:40:42 +0800
+Subject: [PATCH 2/6] hw/misc: add Rockchip RK3588 sOTP (OTPC) model
 
 rk3588-otpc: one 0x400-word one-shot-OR fuse array, secure aperture
 0xfe3a0000 + non-secure aperture 0xfecc0000 (NS can only touch words

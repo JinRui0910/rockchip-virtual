@@ -1,0 +1,457 @@
+From d514b0a095ddc6f4660e9afbcf628eb1ccf63d95 Mon Sep 17 00:00:00 2001
+From: rk3588-qemu <rehearsal@local>
+Date: Thu, 31 Dec 2026 16:40:42 +0800
+Subject: [PATCH 6/6] hw/misc: add Rockchip RK3588 crypto v2 hash-engine model
+
+Adds rk3588-crypto at 0xfe370000: the vendor U-Boot SPL's
+CONFIG_SPL_FIT_HW_CRYPTO path (drivers/crypto/rockchip/crypto_v2.c)
+hashes the FIT images through this block in polling mode.  Modelled
+registers: CRYPTO_RST_CTL (self-clearing), CRYPTO_HASH_CTL (mode /
+HMAC / HW_PAD / ENABLE, write-masked), CRYPTO_DMA_INT_EN/INT_ST (W1C),
+CRYPTO_DMA_CTL START/RESTART, CRYPTO_DMA_LLI_ADDR, CRYPTO_HASH_VALID
+(W1C), CRYPTO_HASH_DOUT_0..15 (big-endian words), FIFO_CTL.
+
+The 32-byte LLI descriptor (src_addr/src_len/user_define) drives the
+SHA-256 stream: LLI_USER_STRING_START resets, LLI_USER_STRING_LAST
+closes the digest into DOUT + HASH_VALID, PAUSE items continue the
+stream.  Other hash modes complete with CRYPTO_INT_LIST_ERR so the
+driver fails cleanly.  The cipher / PKA / RNG engines are not modelled
+(the kernel DT leaves the node disabled; the signed-FIT SPL path uses the
+software RSA).
+
+Register in hw/misc/Kconfig and hw/misc/meson.build.
+---
+ hw/misc/Kconfig           |   5 +
+ hw/misc/meson.build       |   1 +
+ hw/misc/rockchip_crypto.c | 400 ++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 406 insertions(+)
+ create mode 100644 hw/misc/rockchip_crypto.c
+
+diff --git a/hw/misc/Kconfig b/hw/misc/Kconfig
+index e3787e4..7c1c0fa 100644
+--- a/hw/misc/Kconfig
++++ b/hw/misc/Kconfig
+@@ -207,3 +207,8 @@ config ROCKCHIP_OTPC
+     default y
+         depends on ARM
+ 
++config ROCKCHIP_CRYPTO
++    bool
++    default y
++    depends on ARM
++
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index 11df26b..b435392 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -156,3 +156,4 @@ system_ss.add(when: 'CONFIG_SBSA_REF', if_true: files('sbsa_ec.c'))
+ system_ss.add(when: 'CONFIG_LASI', if_true: files('lasi.c'))
+ 
+ system_ss.add(when: 'CONFIG_ROCKCHIP_OTPC', if_true: files('rockchip_otpc.c'))
++system_ss.add(when: 'CONFIG_ROCKCHIP_CRYPTO', if_true: files('rockchip_crypto.c'))
+diff --git a/hw/misc/rockchip_crypto.c b/hw/misc/rockchip_crypto.c
+new file mode 100644
+index 0000000..3bb74a7
+--- /dev/null
++++ b/hw/misc/rockchip_crypto.c
+@@ -0,0 +1,400 @@
++/*
++ * Rockchip RK3588 crypto v2 (crypto@fe370000) — hash-engine model.
++ *
++ * The vendor U-Boot SPL (CONFIG_SPL_FIT_HW_CRYPTO /
++ * drivers/crypto/rockchip/crypto_v2.c) hashes the FIT images through this
++ * block in polling mode: it sets CRYPTO_HASH_CTL (mode | HW_PAD | ENABLE,
++ * write-masked), places a 32-byte DMA descriptor (LLI) in memory, points
++ * CRYPTO_DMA_LLI_ADDR at it and starts the engine via CRYPTO_DMA_CTL; it
++ * then polls CRYPTO_DMA_INT_ST for CRYPTO_SRC_ITEM_DONE, and at the end
++ * polls CRYPTO_HASH_VALID, reads the digest from CRYPTO_HASH_DOUT_0..n
++ * (big-endian words) and clears CRYPTO_HASH_VALID / CRYPTO_HASH_CTL.
++ *
++ * Streaming: the last LLI item carries LLI_USER_STRING_LAST; the hardware
++ * closes the digest (HW_PAD) there.  The first item carries
++ * LLI_USER_STRING_START.  The model implements SHA-256 (the FIT hash);
++ * other hash modes complete with LIST_ERR in CRYPTO_DMA_INT_ST so the
++ * driver fails cleanly instead of hanging.  The cipher / PKA / RNG engines
++ * are not modelled: the kernel DT leaves the node disabled and the signed
++ * FIT SPL build uses the software RSA path.
++ */
++#include "qemu/osdep.h"
++#include "qemu/module.h"
++#include "qemu/log.h"
++#include "hw/sysbus.h"
++#include "exec/memory.h"
++#include "exec/address-spaces.h"
++#include "qom/object.h"
++
++#define TYPE_RK3588_CRYPTO "rk3588-crypto"
++OBJECT_DECLARE_SIMPLE_TYPE(Rk3588CryptoState, RK3588_CRYPTO)
++
++#define CRYPTO_REG_SIZE      0x4000
++
++/* control / DMA */
++#define CRYPTO_CLK_CTL       0x0000
++#define CRYPTO_RST_CTL       0x0004
++#define CRYPTO_DMA_INT_EN    0x0008
++#define CRYPTO_DMA_INT_ST    0x000c
++#define CRYPTO_DMA_CTL       0x0010
++#define CRYPTO_DMA_LLI_ADDR  0x0014
++#define CRYPTO_DMA_ST        0x0018
++#define CRYPTO_DMA_STATE     0x001c
++#define CRYPTO_DMA_LLI_RADDR 0x0020
++#define CRYPTO_DMA_SRC_RADDR 0x0024
++#define CRYPTO_DMA_DST_RADDR 0x0028
++#define CRYPTO_DMA_ITEM_ID   0x002c
++#define CRYPTO_FIFO_CTL      0x0040
++#define CRYPTO_BC_CTL        0x0044
++#define CRYPTO_HASH_CTL      0x0048
++#define CRYPTO_CIPHER_ST     0x004c
++#define CRYPTO_CIPHER_STATE  0x0050
++#define CRYPTO_HASH_DOUT_0   0x03a0
++#define CRYPTO_HASH_VALID    0x03e4
++
++#define CRYPTO_RST_CC        (1u << 0)
++#define CRYPTO_RST_RNG       (1u << 1)
++#define CRYPTO_RST_PKA       (1u << 2)
++#define CRYPTO_INT_LIST_DONE (1u << 0)
++#define CRYPTO_INT_DST_DONE  (1u << 1)
++#define CRYPTO_INT_SRC_DONE  (1u << 2)
++#define CRYPTO_INT_SRC_ERR   (1u << 4)
++#define CRYPTO_INT_LIST_ERR  (1u << 5)
++#define CRYPTO_INT_ZERO_LEN  (1u << 6)
++#define CRYPTO_DMA_START     (1u << 0)
++#define CRYPTO_DMA_RESTART   (1u << 1)
++#define CRYPTO_HASH_ENABLE   (1u << 0)
++#define CRYPTO_HASH_HW_PAD   (1u << 2)
++#define CRYPTO_HASH_MODE(s)  (((s) >> 4) & 0xf)
++#define CRYPTO_MODE_SHA256   2
++#define CRYPTO_HASH_IS_VALID (1u << 0)
++#define LLI_USER_STRING_START (1u << 1)
++#define LLI_USER_STRING_LAST  (1u << 2)
++
++typedef struct {
++    uint32_t h[8];
++    uint64_t lenbits;
++    uint8_t buf[64];
++    size_t buflen;
++} Sha256;
++
++static const uint32_t sha256_k[64] = {
++    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
++    0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
++    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
++    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
++    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
++    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
++    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
++    0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
++    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
++    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
++    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
++    0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
++    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
++    0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
++    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
++    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
++};
++
++#define ROR32(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
++
++static void sha256_block(Sha256 *ctx, const uint8_t *p)
++{
++    uint32_t w[64];
++    uint32_t a, b, c, d, e, f, g, h, t1, t2;
++    int i;
++
++    for (i = 0; i < 16; i++) {
++        w[i] = ((uint32_t)p[i * 4] << 24) | ((uint32_t)p[i * 4 + 1] << 16) |
++               ((uint32_t)p[i * 4 + 2] << 8) | p[i * 4 + 3];
++    }
++    for (i = 16; i < 64; i++) {
++        uint32_t s0 = ROR32(w[i - 15], 7) ^ ROR32(w[i - 15], 18) ^
++                      (w[i - 15] >> 3);
++        uint32_t s1 = ROR32(w[i - 2], 17) ^ ROR32(w[i - 2], 19) ^
++                      (w[i - 2] >> 10);
++        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
++    }
++    a = ctx->h[0]; b = ctx->h[1]; c = ctx->h[2]; d = ctx->h[3];
++    e = ctx->h[4]; f = ctx->h[5]; g = ctx->h[6]; h = ctx->h[7];
++    for (i = 0; i < 64; i++) {
++        uint32_t S1 = ROR32(e, 6) ^ ROR32(e, 11) ^ ROR32(e, 25);
++        uint32_t ch = (e & f) ^ ((~e) & g);
++        t1 = h + S1 + ch + sha256_k[i] + w[i];
++        uint32_t S0 = ROR32(a, 2) ^ ROR32(a, 13) ^ ROR32(a, 22);
++        uint32_t mj = (a & b) ^ (a & c) ^ (b & c);
++        t2 = S0 + mj;
++        h = g; g = f; f = e; e = d + t1;
++        d = c; c = b; b = a; a = t1 + t2;
++    }
++    ctx->h[0] += a; ctx->h[1] += b; ctx->h[2] += c; ctx->h[3] += d;
++    ctx->h[4] += e; ctx->h[5] += f; ctx->h[6] += g; ctx->h[7] += h;
++}
++
++static void sha256_init(Sha256 *c)
++{
++    c->h[0] = 0x6a09e667; c->h[1] = 0xbb67ae85;
++    c->h[2] = 0x3c6ef372; c->h[3] = 0xa54ff53a;
++    c->h[4] = 0x510e527f; c->h[5] = 0x9b05688c;
++    c->h[6] = 0x1f83d9ab; c->h[7] = 0x5be0cd19;
++    c->lenbits = 0;
++    c->buflen = 0;
++}
++
++static void sha256_update(Sha256 *c, const void *data, size_t len)
++{
++    const uint8_t *p = data;
++
++    c->lenbits += (uint64_t)len * 8;
++    if (c->buflen) {
++        size_t need = 64 - c->buflen;
++        if (len < need) {
++            memcpy(c->buf + c->buflen, p, len);
++            c->buflen += len;
++            return;
++        }
++        memcpy(c->buf + c->buflen, p, need);
++        sha256_block(c, c->buf);
++        c->buflen = 0;
++        p += need;
++        len -= need;
++    }
++    while (len >= 64) {
++        sha256_block(c, p);
++        p += 64;
++        len -= 64;
++    }
++    if (len) {
++        memcpy(c->buf, p, len);
++        c->buflen = len;
++    }
++}
++
++static void sha256_final(Sha256 *c, uint8_t out[32])
++{
++    uint64_t lb = c->lenbits;
++    uint8_t pad = 0x80;
++    size_t rem = (119 - (size_t)(lb / 8)) % 64;
++    uint8_t zeros[72] = { 0 };
++    uint8_t lenbe[8];
++    int i;
++
++    sha256_update(c, &pad, 1);
++    for (i = 0; i < 8; i++) {
++        lenbe[i] = (uint8_t)(lb >> (56 - 8 * i));
++    }
++    sha256_update(c, zeros, rem);
++    sha256_update(c, lenbe, 8);
++    for (i = 0; i < 8; i++) {
++        out[i * 4] = (uint8_t)(c->h[i] >> 24);
++        out[i * 4 + 1] = (uint8_t)(c->h[i] >> 16);
++        out[i * 4 + 2] = (uint8_t)(c->h[i] >> 8);
++        out[i * 4 + 3] = (uint8_t)c->h[i];
++    }
++}
++
++
++struct Rk3588CryptoState {
++    SysBusDevice parent_obj;
++    MemoryRegion iomem;
++    uint32_t regs[CRYPTO_REG_SIZE / 4];
++    Sha256 hash;
++    bool hash_started;
++};
++
++static void crypto_hash_reset(Rk3588CryptoState *s)
++{
++    sha256_init(&s->hash);
++    s->hash_started = false;
++}
++
++/*
++ * Process one DMA descriptor the way the hardware would: hash src_len bytes
++ * from src_addr (guest physical) and report SRC_ITEM_DONE.  The LLI item
++ * flags drive the streaming state (STRING_START / STRING_LAST).
++ */
++static void crypto_do_dma(Rk3588CryptoState *s)
++{
++    uint32_t lli_addr = s->regs[CRYPTO_DMA_LLI_ADDR / 4];
++    uint8_t lli[32];
++    uint32_t src, len, user, mode;
++    uint8_t chunk[64 * 1024];
++    uint32_t done = 0;
++    uint8_t digest[32];
++    int i;
++
++    mode = CRYPTO_HASH_MODE(s->regs[CRYPTO_HASH_CTL / 4]);
++    if (mode != CRYPTO_MODE_SHA256) {
++        /* unsupported hash mode: fail the driver cleanly */
++        s->regs[CRYPTO_DMA_INT_ST / 4] = CRYPTO_INT_LIST_ERR;
++        return;
++    }
++
++    address_space_read(&address_space_memory, lli_addr,
++                       MEMTXATTRS_UNSPECIFIED, lli, sizeof(lli));
++    src  = (uint32_t)lli[0] | (uint32_t)lli[1] << 8 |
++           (uint32_t)lli[2] << 16 | (uint32_t)lli[3] << 24;
++    len  = (uint32_t)lli[4] | (uint32_t)lli[5] << 8 |
++           (uint32_t)lli[6] << 16 | (uint32_t)lli[7] << 24;
++    user = (uint32_t)lli[16] | (uint32_t)lli[17] << 8 |
++           (uint32_t)lli[18] << 16 | (uint32_t)lli[19] << 24;
++
++    if ((user & LLI_USER_STRING_START) || !s->hash_started) {
++        crypto_hash_reset(s);
++        s->hash_started = true;
++    }
++
++    while (done < len) {
++        uint32_t n = MIN(len - done, sizeof(chunk));
++        address_space_read(&address_space_memory, src + done,
++                           MEMTXATTRS_UNSPECIFIED, chunk, n);
++        sha256_update(&s->hash, chunk, n);
++        done += n;
++    }
++
++    if (user & LLI_USER_STRING_LAST) {
++        Sha256 fin = s->hash;
++
++        sha256_final(&fin, digest);
++        for (i = 0; i < 8; i++) {
++            s->regs[(CRYPTO_HASH_DOUT_0 + 4 * i) / 4] =
++                ((uint32_t)digest[i * 4] << 24) |
++                ((uint32_t)digest[i * 4 + 1] << 16) |
++                ((uint32_t)digest[i * 4 + 2] << 8) |
++                digest[i * 4 + 3];
++        }
++        s->regs[CRYPTO_HASH_VALID / 4] |= CRYPTO_HASH_IS_VALID;
++        s->hash_started = false;
++        s->regs[CRYPTO_DMA_INT_ST / 4] = len ? CRYPTO_INT_SRC_DONE
++                                             : CRYPTO_INT_ZERO_LEN;
++    } else {
++        s->regs[CRYPTO_DMA_INT_ST / 4] = CRYPTO_INT_SRC_DONE;
++    }
++}
++
++static uint64_t rk3588_crypto_read(void *opaque, hwaddr offset, unsigned size)
++{
++    Rk3588CryptoState *s = opaque;
++    uint32_t v;
++
++    if (offset + 4 > CRYPTO_REG_SIZE) {
++        return 0;
++    }
++    v = s->regs[offset / 4];
++    /* the hash engine is never busy (DMA completes synchronously) */
++    if (offset == CRYPTO_CIPHER_ST) {
++        v &= ~(1u << 1);
++    }
++    return v;
++}
++
++static void rk3588_crypto_write(void *opaque, hwaddr offset, uint64_t value,
++                                unsigned size)
++{
++    Rk3588CryptoState *s = opaque;
++    uint32_t val = (uint32_t)value;
++    uint32_t mask, nv;
++    uint32_t idx;
++
++    if (offset + 4 > CRYPTO_REG_SIZE) {
++        return;
++    }
++    idx = offset / 4;
++
++    switch (offset) {
++    case CRYPTO_RST_CTL:
++        /* software resets complete immediately */
++        return;
++    case CRYPTO_HASH_CTL:
++        mask = val >> 16;
++        nv = (s->regs[idx] & ~mask) | (val & mask);
++        s->regs[idx] = nv;
++        if (!(nv & CRYPTO_HASH_ENABLE)) {
++            s->hash_started = false;
++        }
++        return;
++    case CRYPTO_DMA_CTL:
++        /* write-masked command register; START/RESTART trigger the engine */
++        if (val & (CRYPTO_DMA_START | CRYPTO_DMA_RESTART)) {
++            crypto_do_dma(s);
++        }
++        return;
++    case CRYPTO_DMA_INT_ST:
++        s->regs[idx] &= ~val; /* W1C */
++        return;
++    case CRYPTO_HASH_VALID:
++        if (val & CRYPTO_HASH_IS_VALID) {
++            s->regs[idx] &= ~CRYPTO_HASH_IS_VALID;
++        }
++        return;
++    case CRYPTO_DMA_LLI_ADDR:
++    case CRYPTO_FIFO_CTL:
++    case CRYPTO_DMA_INT_EN:
++        s->regs[idx] = val;
++        return;
++    default:
++        if (offset >= CRYPTO_HASH_DOUT_0 &&
++            offset < CRYPTO_HASH_DOUT_0 + 64) {
++            s->regs[idx] = val;
++            return;
++        }
++        /* other engines (cipher/PKA/RNG): store the masked write */
++        mask = val >> 16;
++        if (mask) {
++            s->regs[idx] = (s->regs[idx] & ~mask) | (val & mask);
++        } else {
++            s->regs[idx] = val;
++        }
++        return;
++    }
++}
++
++static const MemoryRegionOps rk3588_crypto_ops = {
++    .read = rk3588_crypto_read,
++    .write = rk3588_crypto_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 4, .max_access_size = 4 },
++    .impl = { .min_access_size = 4, .max_access_size = 4 },
++};
++
++static void rk3588_crypto_reset(DeviceState *dev)
++{
++    Rk3588CryptoState *s = RK3588_CRYPTO(dev);
++
++    memset(s->regs, 0, sizeof(s->regs));
++    crypto_hash_reset(s);
++}
++
++static void rk3588_crypto_init(Object *obj)
++{
++    Rk3588CryptoState *s = RK3588_CRYPTO(obj);
++
++    crypto_hash_reset(s);
++    memory_region_init_io(&s->iomem, obj, &rk3588_crypto_ops, s,
++                          "rk3588-crypto", CRYPTO_REG_SIZE);
++    sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
++}
++
++static void rk3588_crypto_class_init(ObjectClass *oc, void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(oc);
++
++    dc->reset = rk3588_crypto_reset;
++    dc->desc = "Rockchip RK3588 crypto v2 hash engine (rehearsal model)";
++}
++
++static const TypeInfo rk3588_crypto_info = {
++    .name = TYPE_RK3588_CRYPTO,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(Rk3588CryptoState),
++    .instance_init = rk3588_crypto_init,
++    .class_init = rk3588_crypto_class_init,
++};
++
++static void rk3588_crypto_register_types(void)
++{
++    type_register_static(&rk3588_crypto_info);
++}
++
++type_init(rk3588_crypto_register_types)

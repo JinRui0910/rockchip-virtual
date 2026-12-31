@@ -8,7 +8,7 @@
 
 在 source 模式下可一路到 U-Boot proper，再到 Linux 用户态。本仓库是 **DC-A588 安全启动故事的排练主机**；**这里永远不会改真实设备的熔丝**——OTP 与 RPMB 都是模型状态文件（`imgs/otp.bin`、`imgs/rpmb.bin`）。
 
-基线：上游 **QEMU v8.2.2**（git 子模块 `qemu/`）；全部 QEMU 改动以 5 个补丁的形式放在 `patches/qemu/`。
+基线：上游 **QEMU v8.2.2**（git 子模块 `qemu/`）；全部 QEMU 改动以 6 个补丁的形式放在 `patches/qemu/`。
 
 ## 状态一览
 
@@ -38,7 +38,7 @@
 `qemu/` 是指向上游 **QEMU v8.2.2**
 （`11aa0b1ff115b86160c4d37e7c37e6a6b13b77ea`）的 git 子模块；所有 QEMU 改动都在
 `patches/qemu/` 的补丁系列里（排练机、sOTP/OTPC 模型、GIC-600 TYPER 属性、sdhci
-修复 + Auto-CMD23、eMMC/RPMB 卡模型）。
+修复 + Auto-CMD23、eMMC/RPMB 卡模型、crypto v2 hash 引擎）。
 
 ```sh
 git submodule update --init --depth 1 qemu   # 拉取 QEMU v8.2.2（固定版本）
@@ -106,7 +106,7 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 | 路径 | 内容 |
 | --- | --- |
 | `qemu/` | git 子模块：上游 QEMU v8.2.2（固定版本）+ `qemu/build`（已忽略） |
-| `patches/qemu/` | 全部 QEMU 改动，5 个补丁的系列（机器、sOTP/OTPC、GIC-600 TYPER、sdhci 修复、eMMC/RPMB）+ README / pc-bios 占位清单 |
+| `patches/qemu/` | 全部 QEMU 改动，6 个补丁的系列（机器、sOTP/OTPC、GIC-600 TYPER、sdhci 修复、eMMC/RPMB、crypto hash 引擎）+ README / pc-bios 占位清单 |
 | `scripts/` | IDB/eMMC 镜像构建（`mkidb.py`、`mkemmc.py`）、演示运行器、OTP/RPMB 监视器、`burn-fuse.py`、`optee-rpmb-key.py`、`optee-rpmb-test/`、`qemu-prepare.sh`（应用 QEMU 补丁系列） |
 | `keys/` | 排练密钥（`rehearsal-sign.pem`、`idb-fp.bin` = vendor OTP_RSA_HASH）——**仅排练用** |
 | `evidence/` | 通过运行的抓取日志 |
@@ -131,6 +131,7 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 | PMU 状态应答 | SYSGRF 0xfd58c38c + PMU_BASE+0x8080 | 自动应答的 nonboot-cpu-down 握手；PMU2_CPU_AUTO_PWR_CON 唤醒钩子（`bl31-warmboot`） |
 | GICv3 | 上游 `arm-gicv3` + `gic600-typer` 属性补丁 | GICD@0xfe600000、GICR@0xfe680000、LPI 帧 |
 | TRNG_V1 | @0xfe378000 | VERSION=0x46BC、ISTAT.RAND_RDY、CTRL 触发后用主机熵重播种 8 个 RAND 字 |
+| crypto v2 | `rk3588-crypto` @0xfe370000 | hash 引擎（HASH_CTL / DMA LLI START-RESTART / INT_ST / HASH_VALID / DOUT）：为 vendor SPL 的 `CONFIG_SPL_FIT_HW_CRYPTO` 路径做 SHA-256 流式哈希；cipher/PKA/RNG 引擎未建模 |
 | SARADC | 占位 @0xfec10000 | 悬空输入返回满量程（避免误报 download-key 按下） |
 | PMU MCU 等 | 未建模 | 既有决定：本 SoC 不对用户暴露 MCU |
 | catch-all sink | 0x80000000–0xffffffff RAZ/WI，**优先级 -1** | 只兜洞：真实 RAM + 所有已建模设备 |
@@ -144,7 +145,8 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 - **A/B**：`uboot` 分区共享；misc 的 `AvbABData`（+2048）必须与 `tools/bootctrl.py` 字节一致；SPL 能解析它（"A/B-slot: _a, successful: 0, tries-remain: 7"）。
 - **OTP 读取路径**：SPL 的 `.S` blob 通过 OTP_S 设备读 word 8（`misc_otp_get_device(OTP_S=8)`、uclass MISC ioctl capability、CTRL=0x00080100 ……）来置 `Verified-boot: 1`。
 - **SPL→BL31 交接**：仓库打补丁的 v2017 SPL `bl31_entry` 在 0x3fe0010 构造类型 0x101/0x102/0x103、大小 88/24/48 的 TF-A 参数链，x0 = 参数缓冲区跳 BL31。
-- **FIT 组件**（`uboot-ab.img`，source 模式 ITS）：uboot@0x200000、atf-1（bl31）@0x40000、atf-2@0x5f000、atf-3@0xff100000、optee@0x08400000、fdt。SPL 用软件 sha256 哈希（`CONFIG_SPL_FIT_HW_CRYPTO` 关闭 + `SPL_SHA256_SUPPORT` 打开）；vendor 预编译 MiniLoaderAll 使用硬件加密引擎（crypto@fe370000，未建模）。
+- **FIT 组件**（`uboot-ab.img`，source 模式 ITS）：uboot@0x200000、atf-1（bl31）@0x40000、atf-2@0x5f000、atf-3@0xff100000、optee@0x08400000、fdt。这里有两版 SPL：scratch 版（`SPL_FIT_HW_CRYPTO` 关，软件 sha256）与产品 ubootbuild 版（`SPL_FIT_HW_CRYPTO` 开，走已建模的 `rk3588-crypto`）。
+- **FIT 数据对齐**：SPL 的外部 FIT 数据路径（Rockchip fork `spl_fit_image_load`）临时缓冲只按 payload 长度分配，而块读是扇区向上取整（payload + 对齐开销）；`SPL_FIT_HW_CRYPTO` 开启时 crypto 驱动的 `crypto_hash_cache_alloc()` 正好落在溢出区，哈希就算到堆残值（"Bad hash"）。本树不改 u-boot，因此**每个 FIT 镜像的 `data-position` 必须 512 字节对齐**——当前 abpack FIT 按 0x400 对齐；`mkemmc.py` 现在会拒绝数据未对齐的 FIT。
 
 ## 本地修复的 QEMU 上游 bug
 
@@ -173,7 +175,7 @@ RK3588 从 eMMC LBA64 读取的字节）。布局与校验步骤是从 vendor �
 剩余保真度差距：TPL/DDR init 阶段（FlashData，`TPL_TEXT_BASE` 0xff001000）
 只做哈希校验、不执行（排练 DRAM 是预置的）；USB 下载路径（`sl --loader`
 作用在 `LDR ` loader 上——其 flash 头是混淆的）未被消费——BootROM 模型读的
-是 idblock；hw crypto 引擎未建模（排练 SPL 用软件路径）。
+是 idblock；hw crypto 的 hash 引擎已建模（SPL 的 FIT 哈希走它）；cipher/PKA/RNG 未建模。
 
 ## 持久化状态文件
 
@@ -196,7 +198,7 @@ RK3588 从 eMMC LBA64 读取的字节）。布局与校验步骤是从 vendor �
 
 1. **签名链没有接到 Linux**：E 链镜像用的是未签名 source FIT；`boot.scr` 用 `ext4load`+`booti` 加载 `Image`/dtb，没有签名校验；产品默认配置关闭 `SPL_FIT_SIGNATURE`/`FIT_SIGNATURE`（demo 要保留 shell）；crown 产物是归档件（无构建脚本），crown 日志止于 U-Boot proper（"No FIT image"）。
 2. **启动期 AVB / vbootkey 走 RPMB**：u-boot 的 TEE client 丢失 RPC 结果（`0002-...diff.pending` 已停放）；打上后 OP-TEE 走 legacy RPMB 路径但启动随即坏掉（GPT 失效 → fastboot）。GPT 布局没有 `vbmeta` 分区，Android AVB 流程未启用。
-3. **硬件加密引擎（crypto@fe370000）与 keyladder/hdcp（0xfe37xxxx）未建模**：签名链走软件 RSA/SHA（`RSA_SOFTWARE_EXP`）；vendor SPL 用硬件引擎；vendor BL31 只是容忍 keyladder/hdcp 超时。
+3. **keyladder/hdcp（0xfe37xxxx）未建模**（vendor BL31 只是容忍其超时）。crypto@fe370000 的 **hash** 引擎已建模（SHA-256，供 SPL 的 `CONFIG_SPL_FIT_HW_CRYPTO` 路径）；cipher/PKA/RNG 引擎未建模——签 FIT 的 SPL 构建仍走软件 RSA。
 4. **板厂 BL31 腿**：source SPL + 板厂 BL31 卡在 opteed SP-framework（需要 vendor MiniLoader SPL）；当前承载配置是 source SPL + source BL31。
 5. **u-boot 侧 OTP/nvmem 驱动不匹配**（产品侧说明）：`rockchip_otp` 匹配 `rockchip,rk3588-otp`，而 DTS 是 `secure-otp@fe3a0000 / rockchip,rk3588-secure-otp` 且 `CONFIG_ROCKCHIP_EFUSE` 关闭 → `can't get otp device, ret=-19`。
 6. **量产化**：密钥管理 / 真实烧写流程（目前只有排练密钥）；USB 下载 loader 路径（`sl --loader`/`LDR ` flash 头）与 TPL/DDR init 阶段未建模。
@@ -204,7 +206,7 @@ RK3588 从 eMMC LBA64 读取的字节）。布局与校验步骤是从 vendor �
 
 ## 保真度注记
 
-- `crypto@fe370000`（硬件 SHA 引擎）未建模——vendor SPL 用它；排练 SPL 用软件。
+- `crypto@fe370000` hash 引擎已建模（SHA-256；vendor SPL `CONFIG_SPL_FIT_HW_CRYPTO`）；cipher/PKA/RNG 引擎未建模。
 - keyladder/hdcp 未建模（容忍 vendor BL31 超时）。
 - `scmi-smc` 未处理（时钟走直连 CRU）。
 - IDB = vendor idblock（RKNS/RKSS），来自 eMMC LBA64 / `bootrom-idb=`；TPL/DDR init 执行与 USB loader 路径未建模。

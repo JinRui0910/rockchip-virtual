@@ -1,7 +1,7 @@
-From 5942730f93818dacb5161c85118d8c8b68228bad Mon Sep 17 00:00:00 2001
+From e922595c734c35d16436e463c6fe5c9cac931746 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
-Date: Thu, 31 Dec 2026 15:53:35 +0800
-Subject: [PATCH 3/5] hw/intc/arm_gicv3: add gic600-typer property (GICR_TYPER
+Date: Thu, 31 Dec 2026 16:40:42 +0800
+Subject: [PATCH 3/6] hw/intc/arm_gicv3: add gic600-typer property (GICR_TYPER
  Last at bit 4)
 
 Add the gic600-typer bool property to GICv3State: when set, the last

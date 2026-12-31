@@ -28,6 +28,18 @@ the vendor sign/boot_merger tools (they are also the oracle: `sl`/`sb`/`otp
 replaces `scripts/mkqidb.py`; `keys/idb-fp.bin` replaces `keys/qidb-fp.bin`.
 Older entries below that talk about QIDB are kept as the historical record.
 
+Update 2026-12-31 (crypto): `rk3588-crypto` (crypto v2 hash engine @0xfe370000)
+was added — the product ubootbuild SPL (CONFIG_SPL_FIT_HW_CRYPTO) hashes the
+FIT through it.  atf-3 "Bad hash" was root-caused: u-boot's
+spl_fit_image_load sizes its external-data temp buffer for the payload only
+while the block read is sector-rounded; with the hw-crypto path the driver's
+hash-cache malloc lands in the overflow and clobbers the hashed tail (the
+software-hash SPL never allocates there, so it passed).  Not fixing u-boot
+here: FIT image data-positions must stay 512-aligned (the current abpack FIT
+aligns at 0x400; mkemmc rejects unaligned FITs).  emmc.img rebuilt with the
+aligned FIT; the hw-crypto SPL boots to U-Boot proper with all six images
+hw-verified ("+ OK").
+
 ---
 
 ## STATUS (M-ladder)
