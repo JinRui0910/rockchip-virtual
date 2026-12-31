@@ -1,4 +1,4 @@
-From f82bfef8c28797745ceb443119e848217bc99484 Mon Sep 17 00:00:00 2001
+From 971052e2e24f9aa596ca940073146898dd4bbde9 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
 Date: Thu, 31 Dec 2026 16:40:42 +0800
 Subject: [PATCH 4/6] hw/sd/sdhci: INT_STATUS/SDMA fixes and Auto-CMD23 for the

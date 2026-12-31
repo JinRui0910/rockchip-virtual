@@ -1,4 +1,4 @@
-From d514b0a095ddc6f4660e9afbcf628eb1ccf63d95 Mon Sep 17 00:00:00 2001
+From 53d08281f716e9ce595ceca334a3fbcf9ad6571d Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
 Date: Thu, 31 Dec 2026 16:40:42 +0800
 Subject: [PATCH 6/6] hw/misc: add Rockchip RK3588 crypto v2 hash-engine model

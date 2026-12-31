@@ -1,4 +1,4 @@
-From 459036869e680c323923e9c661e1c82b5412c225 Mon Sep 17 00:00:00 2001
+From 6546ee82e92ff08b49c7542cdf8f92b98dcf63a1 Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
 Date: Thu, 31 Dec 2026 16:40:42 +0800
 Subject: [PATCH 2/6] hw/misc: add Rockchip RK3588 sOTP (OTPC) model

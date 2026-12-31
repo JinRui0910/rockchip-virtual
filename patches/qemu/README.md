@@ -6,7 +6,7 @@ changes in QEMU is in this directory as a 6-patch series:
 
 | patch | content |
 | --- | --- |
-| `0001-hw-arm-add-rk3588-reh-...patch` | new `hw/arm/rk3588_reh.c` (BootROM/boot-chain rehearsal machine: vendor IDB parse + OTP_RSA_HASH + RSA-PSS verify) + its `hw/arm/Kconfig` / `hw/arm/meson.build` registration |
+| `0001-hw-arm-add-rk3588-reh-...patch` | new `hw/arm/rk3588_reh.c` (BootROM/boot-chain rehearsal machine: vendor IDB parse + OTP_RSA_HASH + RSA-PSS verify; UART2 IRQ wired to GIC SPI 333) + its `hw/arm/Kconfig` / `hw/arm/meson.build` registration |
 | `0002-hw-misc-add-Rockchip-RK3588-sOTP-...patch` | new `hw/misc/rockchip_otpc.c` + `include/hw/misc/rockchip_otpc.h` (sOTP/OTPC model; OTP_RSA_HASH words 0x270..0x277, enable byte word[8]) + registration |
 | `0003-hw-intc-arm_gicv3-add-gic600-typer-...patch` | `arm-gicv3` `gic600-typer` property: sets `GICR_TYPER` "Last" in bit 4 (GIC-600 AE) for vendor BL31/SPL walks |
 | `0004-hw-sd-sdhci-INT_STATUS-SDMA-fixes-and-Auto-CMD23-...patch` | sdhci: INT_STATUS ungated from NISEN, SDMA boundary resume, Auto-CMD23 (CMD23 argument-2 block count) |

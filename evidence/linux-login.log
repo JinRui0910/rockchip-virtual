@@ -1,0 +1,20 @@
+a588 login: root
+Password: 
+login: write lastlog failed: No space left on device
+[18t
+
+Welcome to 5.10.226-kdev
+
+System information as of time: 	Thu Jan  1 08:01:51 CST 1970
+
+System load: 	[0;33;40m3.88[0m
+Memory used: 	2.5%
+Swap used: 	0.0%
+Usage On: 	100%
+Users online: 	1
+
+
+[root@a588 ~]# id
+uid=0(root) gid=0(root) groups=0(root)
+echo LOGIN-FIXED-OK
+QEMU: Terminated

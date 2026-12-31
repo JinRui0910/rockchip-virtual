@@ -19,6 +19,7 @@ Base: upstream **QEMU v8.2.2** as a git submodule (`qemu/`); the complete QEMU d
 | M2 — source chain to U-Boot proper | **done** — SPL → BL31 2.13 → OP-TEE 4.10 → U-Boot 2017.09-kdev | `evidence/src-chain-no-pmu-error.log` |
 | M3 — signed SPL/FIT chain (crown) | **done** — signed vendor IDB + signed FIT, six images verified, tamper rejected | `evidence/crown-full-chain-vendor.log`, `evidence/crown-tampered-reject-vendor.log` |
 | E — eMMC boot → Linux userspace | **done** — `linuxdemo` 13/13 | `evidence/linux-boot.log` |
+| E — Linux console login | **done** — `a588 login:` on ttyFIQ0 accepts `root` / `cemos`; `Ctrl-A x` quits | `evidence/linux-login.log` |
 | eMMC RPMB partition | **done** — `rpmbdemo` 17/17 | `evidence/rpmb-demo.log` |
 | OP-TEE secure storage over RPMB | **done** — AVB TA rollback index + persist value E2E | `evidence/optee-rpmb-storage.log` |
 | demos | **done** — `shelldemo` 11/11, `pscidemo` 7/7 | `evidence/shell-demo.log`, `evidence/psci-wake-demo.log` |
@@ -134,8 +135,12 @@ BL31 / OP-TEE / U-Boot / Linux follow automatically. To boot by hand:
 - Without `bootrom-idb=`, the BootROM reads the IDB from LBA64. Adding
   `bootrom-idb=imgs/idb-signed.bin` to `-M` overrides it (try another IDB or
   signature without rebuilding the image).
-- `-serial mon:stdio` multiplexes serial and monitor: Ctrl-A C switches to the
-  monitor, Ctrl-A X quits QEMU, Ctrl-C goes to the guest. U-Boot runs with
+- `-serial mon:stdio` multiplexes serial and monitor: Ctrl-A c switches to the
+  monitor, Ctrl-A x quits QEMU, Ctrl-C goes to the guest. The mux escape letter
+  is case-sensitive — it must be lower-case (`Ctrl-A x`, not `Ctrl-A X`), and
+  the prefix is Ctrl-A (some terminals/multiplexers such as GNU screen use
+  Ctrl-A as their own prefix; send a literal Ctrl-A with `Ctrl-A a` there).
+  U-Boot runs with
   `bootdelay=0`, so interrupt autoboot by sending Ctrl-C repeatedly from
   reset; the `emmc-demo` image reaches `=>` anyway.
 - Linux console: wait for `a588 login:` on the serial line. The rehearsal
@@ -178,7 +183,7 @@ Machine options: `-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl
 | CRU PLL / CRU window | io shim @0xfd7c0000 | 9 PLL lock status words; stateful CRU window @0xfd7c0000 (gate-status mirror) for the vendor TEE clk path |
 | SD/eMMC host | upstream generic-sdhci @0xfe2e0000 + `sd-card-mmc` | JEDEC eMMC (EXT_CSD, CMD6, Auto-CMD23), SPL+5.10 both attach; **RPMB partition**: CMD6 PARTITION_CONFIG routing, JEDEC frames with HMAC-SHA256, write counter, key programming, persistent `rpmb-file` |
 | SD slot 0xfe2c0000 | catch-all sink | read-0 == empty slot (SPL logs like the board) |
-| DW APB UART 0xfeb50000 | serial-mm (regshift2) + ext shim @+0x20 | USR(0x7c) idle bits for SPL DM putc |
+| DW APB UART 0xfeb50000 | serial-mm (regshift2) + ext shim @+0x20, IRQ -> GIC SPI 333 | USR(0x7c) idle bits for SPL DM putc; the fiq-debugger tty (ttyFIQ0, the board console) gets RX interrupts so login input works |
 | PMU IRAM | RAM @0xff100000 64K | BL31 sysram slice (`bl31_0xff100000.bin`, FIT atf-3) loads there |
 | PMU status ack | SYSGRF 0xfd58c38c + PMU_BASE+0x8080 | auto-asserted nonboot-cpu-down handshake; PMU2_CPU_AUTO_PWR_CON wake hook (`bl31-warmboot`) |
 | GICv3 | upstream `arm-gicv3` + `gic600-typer` property patch | GICD@0xfe600000, GICR@0xfe680000, LPI frames |

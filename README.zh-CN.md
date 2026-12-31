@@ -19,6 +19,7 @@
 | M2——源码链到 U-Boot proper | **已完成**——SPL → BL31 2.13 → OP-TEE 4.10 → U-Boot 2017.09-kdev | `evidence/src-chain-no-pmu-error.log` |
 | M3——签名 SPL/FIT 链（crown） | **已完成**——签名 vendor IDB + 签名 FIT，6 个镜像校验通过，篡改被拒 | `evidence/crown-full-chain-vendor.log`、`evidence/crown-tampered-reject-vendor.log` |
 | E——eMMC 启动 → Linux 用户态 | **已完成**——`linuxdemo` 13/13 | `evidence/linux-boot.log` |
+| E——Linux 控制台登录 | **已完成**——ttyFIQ0 的 `a588 login:` 接受 `root` / `cemos` 登录；`Ctrl-A x` 退出 | `evidence/linux-login.log` |
 | eMMC RPMB 分区 | **已完成**——`rpmbdemo` 17/17 | `evidence/rpmb-demo.log` |
 | OP-TEE 经 RPMB 的安全存储 | **已完成**——AVB TA rollback index + persist value 端到端 | `evidence/optee-rpmb-storage.log` |
 | 演示 | **已完成**——`shelldemo` 11/11、`pscidemo` 7/7 | `evidence/shell-demo.log`、`evidence/psci-wake-demo.log` |
@@ -123,7 +124,7 @@ python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
 
 - 换 `file=` 即可启动别的镜像：`imgs/emmc-demo.img` 最后停在 U-Boot `=>` 提示符；`imgs/emmc-linux.img` 会一路进 Linux（对这张镜像把 `-M` 加上 `bl31-warmboot=0xff100000` 并用 `-m 2688`）。
 - 不写 `bootrom-idb=` 时 BootROM 读 LBA64 的 IDB；在 `-M` 里加 `bootrom-idb=imgs/idb-signed.bin` 可以覆盖（不用重建镜像就能试另一个 IDB 或签名）。
-- `-serial mon:stdio` 是串口 + monitor 复用：Ctrl-A C 切 monitor，Ctrl-A X 退出 QEMU，Ctrl-C 发给 guest。U-Boot 的 `bootdelay=0`，要打断自动启动就从上电起反复发 Ctrl-C；`emmc-demo` 这张镜像本身也会走到 `=>`。
+- `-serial mon:stdio` 是串口 + monitor 复用：Ctrl-A c 切 monitor，Ctrl-A x 退出 QEMU，Ctrl-C 发给 guest。mux 的转义字母**区分大小写**，必须是小写 `Ctrl-A x`（不是 `Ctrl-A X`）；前缀是 Ctrl-A（注意 GNU screen 本身把 Ctrl-A 当自己的前缀，在 screen 里要先按 `Ctrl-A a` 把字面 Ctrl-A 送进去，再按 x）。U-Boot 的 `bootdelay=0`，要打断自动启动就从上电起反复发 Ctrl-C；`emmc-demo` 这张镜像本身也会走到 `=>`。
 - Linux 控制台：串口出现 `a588 login:` 后，用 `root` 登录，口令取产品仓库 `conf/site.local.conf` 的 `IMAGE_ROOT_PASSWORD`（当前为 `cemos`）。
 - `run.sh` 也支持同样的参数：
 
@@ -159,7 +160,7 @@ MEM=2688 IMG=imgs/emmc-linux.img SERIAL=stdio ./scripts/run.sh
 | CRU PLL / CRU 窗口 | io shim @0xfd7c0000 | 9 个 PLL 锁定状态字；带状态的 CRU 窗口 @0xfd7c0000（门控状态镜像），供 vendor TEE 时钟路径使用 |
 | SD/eMMC 主机 | 上游 generic-sdhci @0xfe2e0000 + `sd-card-mmc` | JEDEC eMMC（EXT_CSD、CMD6、Auto-CMD23），SPL 和 5.10 内核都能挂载；**RPMB 分区**：CMD6 PARTITION_CONFIG 路由、带 HMAC-SHA256 的 JEDEC 帧、写计数器、密钥编程、持久化 `rpmb-file` |
 | SD 插槽 0xfe2c0000 | catch-all sink | 读 0 == 空槽（SPL 日志与板子一致） |
-| DW APB UART 0xfeb50000 | serial-mm（regshift2）+ 扩展 shim @+0x20 | SPL DM putc 轮询的 USR(0x7c) 空闲位 |
+| DW APB UART 0xfeb50000 | serial-mm（regshift2）+ 扩展 shim @+0x20，IRQ -> GIC SPI 333 | SPL DM putc 轮询的 USR(0x7c) 空闲位；fiq-debugger tty（ttyFIQ0，板级控制台）收到 RX 中断，登录输入可用 |
 | PMU IRAM | RAM @0xff100000 64K | BL31 sysram 切片（`bl31_0xff100000.bin`，FIT atf-3）加载于此 |
 | PMU 状态应答 | SYSGRF 0xfd58c38c + PMU_BASE+0x8080 | 自动应答的 nonboot-cpu-down 握手；PMU2_CPU_AUTO_PWR_CON 唤醒钩子（`bl31-warmboot`） |
 | GICv3 | 上游 `arm-gicv3` + `gic600-typer` 属性补丁 | GICD@0xfe600000、GICR@0xfe680000、LPI 帧 |

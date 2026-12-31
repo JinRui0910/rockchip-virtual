@@ -1,4 +1,4 @@
-From 64aa2959bc0c6430dd48ba0e2fbe523cddb4d193 Mon Sep 17 00:00:00 2001
+From 07c3de8a4dd5fb50b88fa5d40e8d45b97434145e Mon Sep 17 00:00:00 2001
 From: rk3588-qemu <rehearsal@local>
 Date: Thu, 31 Dec 2026 16:40:42 +0800
 Subject: [PATCH 1/6] hw/arm: add rk3588-reh secure-boot rehearsal machine
@@ -18,8 +18,8 @@ Register hw/arm/rk3588_reh.c in hw/arm/Kconfig and hw/arm/meson.build.
 ---
  hw/arm/Kconfig      |    6 +
  hw/arm/meson.build  |    2 +
- hw/arm/rk3588_reh.c | 1697 +++++++++++++++++++++++++++++++++++++++++++
- 3 files changed, 1705 insertions(+)
+ hw/arm/rk3588_reh.c | 1702 +++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 1710 insertions(+)
  create mode 100644 hw/arm/rk3588_reh.c
 
 diff --git a/hw/arm/Kconfig b/hw/arm/Kconfig
@@ -51,10 +51,10 @@ index 68245d3..ac2b666 100644
 +arm_ss.add(when: 'CONFIG_ARM_RK3588_REH', if_true: files('rk3588_reh.c'))
 diff --git a/hw/arm/rk3588_reh.c b/hw/arm/rk3588_reh.c
 new file mode 100644
-index 0000000..4f1bb81
+index 0000000..3779377
 --- /dev/null
 +++ b/hw/arm/rk3588_reh.c
-@@ -0,0 +1,1697 @@
+@@ -0,0 +1,1702 @@
 +/*
 + * rk3588-reh: RK3588 boot-chain rehearsal machine.
 + *
@@ -1340,7 +1340,6 @@ index 0000000..4f1bb81
 +    DeviceState *sdhci, *card, *otpc;
 +    Object *cpuobj;
 +    DriveInfo *dinfo;
-+    qemu_irq irq_sink;
 +    int i;
 +
 +    /* DDR at 0x0 (real RK map). Prefer the common memdev-backed ram when
@@ -1506,22 +1505,6 @@ index 0000000..4f1bb81
 +        m->cpus[m->ncpus++] = ARM_CPU(cpuobj);
 +    }
 +
-+    /* UART: SPL debug console + DM serial both @0xfeb50000 (reg-shift 2);
-+     * irq line dropped on a sink (u-boot polls LSR anyway) */
-+    irq_sink = qemu_allocate_irqs(sink_irq, NULL, 1)[0];
-+    serial_mm_init(get_system_memory(), 0xfeb50000ULL, 2, irq_sink,
-+                   24000000, serial_hd(0), DEVICE_LITTLE_ENDIAN);
-+
-+    /* DW APB USR extension over the 16550 model's 0x20 window */
-+    {
-+        MemoryRegion *dw = g_new(MemoryRegion, 1);
-+        memory_region_init_io(dw, NULL, &dwuart_ops, NULL,
-+                              "rk3588-dw-uart-ext", 0x100 - 0x20);
-+        memory_region_add_subregion(get_system_memory(),
-+                                    0xfeb50000ULL + 0x20, dw);
-+    }
-+
-+
 +    /*
 +     * GICv3 (GIC-600 flavour per vendor): GICD @0xfe600000, GICR frames
 +     * @0xfe680000 (vendor rk3588s.dtsi reg cells and bl31 PLAT_GICR_BASE
@@ -1590,6 +1573,28 @@ index 0000000..4f1bb81
 +                                          ppi_base + i * 32 + 29));
 +            }
 +        }
++    }
++
++    /* UART @0xfeb50000 (UART2; SPL debug console + DM serial, reg-shift 2).
++     * The board console is the Rockchip FIQ-debugger tty (ttyFIQ0, serial-id
++     * 2): its driver requests the UART interrupt and reads RX in the handler
++     * (SPL/U-Boot poll LSR and never enabled the 16550 IER).  The DT's
++     * serial@feb50000 is <GIC_SPI 333>; the mmc node's 0xcd=205 shows the
++     * number is the SPI index (INTID - 32).  Without this wire the console
++     * prints (polled TX) but login input never arrives. */
++    serial_mm_init(get_system_memory(), 0xfeb50000ULL, 2,
++                   m_gicdev ? qdev_get_gpio_in(m_gicdev, 333)
++                            : qemu_allocate_irqs(sink_irq, NULL, 1)[0],
++                   24000000, serial_hd(0), DEVICE_LITTLE_ENDIAN);
++
++    /* DW APB USR extension over the 16550 model's 0x20 window; the SPL DM
++     * driver polls USR (0x7c) for TX FIFO idle. */
++    {
++        MemoryRegion *dw = g_new(MemoryRegion, 1);
++        memory_region_init_io(dw, NULL, &dwuart_ops, NULL,
++                              "rk3588-dw-uart-ext", 0x100 - 0x20);
++        memory_region_add_subregion(get_system_memory(),
++                                    0xfeb50000ULL + 0x20, dw);
 +    }
 +
 +    /* eMMC host @ fe2e0000 (dwcmshc sdhci in SPL dtb); SD slot fe2c0000

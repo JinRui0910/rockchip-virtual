@@ -40,6 +40,17 @@ aligns at 0x400; mkemmc rejects unaligned FITs).  emmc.img rebuilt with the
 aligned FIT; the hw-crypto SPL boots to U-Boot proper with all six images
 hw-verified ("+ OK").
 
+Update 2026-12-31 (console): the board console is the Rockchip FIQ-debugger
+tty (`ttyFIQ0`, serial-id 2), not the 8250 `ttyS*` nodes.  The model's UART
+IRQ was on a sink (fine for SPL/U-Boot, which poll LSR), so Linux printed the
+login prompt with polled TX but RX never interrupted and the login could not
+be typed.  The UART IRQ is now wired to the GIC at SPI 333 (the DT's
+`serial@feb50000` interrupt), and an interactive pty run verified
+`root` / `cemos` -> `uid=0(root)` and `Ctrl-A x` -> "QEMU: Terminated" (`evidence/linux-login.log`).
+Note for the serial mux: the escape letters are lower-case (`Ctrl-A x` to
+quit, `Ctrl-A c` monitor, `Ctrl-A h` help); uppercase is ignored.  The
+earlier README text saying `Ctrl-A X` was wrong.
+
 ---
 
 ## STATUS (M-ladder)
