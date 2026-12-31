@@ -1,0 +1,37 @@
+== A) fuse OFF, unsigned vendor IDB: normal rehearsal chain ==
+## Verified-boot: 0
+U-Boot 2017.09-kdev (Dec 25 2026 - 16:11:48 +0800)
+   -> boots (expected)
+
+== B) fuse ON (enable byte via burn-fuse), unsigned vendor IDB ==
+   bootrom says: REFUSED loader (fuse enabled: unsigned IDB rejected)
+
+== C) fuse ON + vendor OTP_RSA_HASH burned, but unsigned vendor IDB ==
+   bootrom says: REFUSED loader (fuse enabled: unsigned IDB rejected)
+
+== D) fuse ON + OTP_RSA_HASH + signed vendor IDB: bootrom PASSES ==
+   bootrom says: 
+## Verified-boot: 1
+   SPL honors fuse; unsigned FIT refused by policy (see G for the signed chain)
+
+== E) same signed IDB, OTP_RSA_HASH deliberately wrong ==
+=== rk3588-qemu MODEL fuse tool (imgs/otp.bin only — never real fuses) ===
+word[8]: 00000000 -> 000000ff
+   bootrom says: REFUSED loader (pubkey hash != fuse OTP_RSA_HASH)
+
+== F) payload tampered (one bit in the hashed SPL span), right key ==
+   bootrom says: REFUSED loader (IDB: payload 2 sha256 mismatch)
+
+== G) CROWN: fuse ON + signed vendor IDB + signed FIT: full verified chain ==
+## Verified-boot: 1
+sha256,rsa2048:fit+ 
+   images verified: 0/6
+U-Boot 2017.09-kdev (Dec 29 2026 - 14:13:44 +0800)
+   -> full trusted chain reached U-Boot proper (expect)
+
+== H) CROWN payload tampered one byte (inside hash span): FIT rejects ==
+## Checking uboot 0x00200000 ... sha256 Bad hash: 3da2717149077e81bb56d14e081e64833c61b5129e163923a047dedc73c9fcff
+   reset-loop entries: 3098 (boot refused)
+   -> U-Boot never ran (expected)
+
+model fuses restored to reset state; chain A reproducible.

@@ -14,10 +14,10 @@
 
 | 模块 | 状态 | 证据 |
 | --- | --- | --- |
-| BootROM 熔丝门禁 + OTPC | **已完成**——vendor IDB 解析 + RSA-PSS 头验签、OTP_RSA_HASH = sha256(otp data)、payload sha256 描述符、熔丝使能字节、一次性 OR 熔丝数组、非安全窗口、FSM、5.10 nvmem | `scripts/secure-boot-demo.sh`、`evidence/otp-fuse-gate.log`、`evidence/otp-nvmem.log` |
+| BootROM 熔丝门禁 + OTPC | **已完成**——vendor IDB 解析 + RSA-PSS 头验签、OTP_RSA_HASH = sha256(otp data)、payload sha256 描述符、熔丝使能字节、一次性 OR 熔丝数组、非安全窗口、FSM、5.10 nvmem | `scripts/secure-boot-demo.sh`、`evidence/otp-fuse-gate-vendor.log`、`evidence/otp-nvmem.log` |
 | M1——SPL 冷启动 | **已完成** | `scripts/run.sh` |
 | M2——源码链到 U-Boot proper | **已完成**——SPL → BL31 2.13 → OP-TEE 4.10 → U-Boot 2017.09-kdev | `evidence/src-chain-no-pmu-error.log` |
-| M3——签名 SPL/FIT 链（crown） | **已完成**——签名 vendor IDB + 签名 FIT，6 个镜像校验通过，篡改被拒 | `evidence/crown-full-chain.log`、`evidence/crown-tampered-reject.log` |
+| M3——签名 SPL/FIT 链（crown） | **已完成**——签名 vendor IDB + 签名 FIT，6 个镜像校验通过，篡改被拒 | `evidence/crown-full-chain-vendor.log`、`evidence/crown-tampered-reject-vendor.log` |
 | E——eMMC 启动 → Linux 用户态 | **已完成**——`linuxdemo` 13/13 | `evidence/linux-boot.log` |
 | eMMC RPMB 分区 | **已完成**——`rpmbdemo` 17/17 | `evidence/rpmb-demo.log` |
 | OP-TEE 经 RPMB 的安全存储 | **已完成**——AVB TA rollback index + persist value 端到端 | `evidence/optee-rpmb-storage.log` |

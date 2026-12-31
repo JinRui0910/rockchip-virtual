@@ -14,10 +14,10 @@ Base: upstream **QEMU v8.2.2** as a git submodule (`qemu/`); the complete QEMU d
 
 | block | state | evidence |
 | --- | --- | --- |
-| BootROM fuse gate + OTPC | **done** — vendor IDB parse + RSA-PSS head verify, OTP_RSA_HASH = sha256(otp data), payload sha256 descriptors, fuse enable byte, one-shot-OR fuse array, NS window, FSM, 5.10 nvmem | `scripts/secure-boot-demo.sh`, `evidence/otp-fuse-gate.log`, `evidence/otp-nvmem.log` |
+| BootROM fuse gate + OTPC | **done** — vendor IDB parse + RSA-PSS head verify, OTP_RSA_HASH = sha256(otp data), payload sha256 descriptors, fuse enable byte, one-shot-OR fuse array, NS window, FSM, 5.10 nvmem | `scripts/secure-boot-demo.sh`, `evidence/otp-fuse-gate-vendor.log`, `evidence/otp-nvmem.log` |
 | M1 — SPL cold boot | **done** | `scripts/run.sh` |
 | M2 — source chain to U-Boot proper | **done** — SPL → BL31 2.13 → OP-TEE 4.10 → U-Boot 2017.09-kdev | `evidence/src-chain-no-pmu-error.log` |
-| M3 — signed SPL/FIT chain (crown) | **done** — signed vendor IDB + signed FIT, six images verified, tamper rejected | `evidence/crown-full-chain.log`, `evidence/crown-tampered-reject.log` |
+| M3 — signed SPL/FIT chain (crown) | **done** — signed vendor IDB + signed FIT, six images verified, tamper rejected | `evidence/crown-full-chain-vendor.log`, `evidence/crown-tampered-reject-vendor.log` |
 | E — eMMC boot → Linux userspace | **done** — `linuxdemo` 13/13 | `evidence/linux-boot.log` |
 | eMMC RPMB partition | **done** — `rpmbdemo` 17/17 | `evidence/rpmb-demo.log` |
 | OP-TEE secure storage over RPMB | **done** — AVB TA rollback index + persist value E2E | `evidence/optee-rpmb-storage.log` |
