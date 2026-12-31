@@ -1,0 +1,188 @@
+# rk3588-qemu — RK3588 BootROM / 安全启动排练机
+
+[English](README.md) | **简体中文**
+
+一台 QEMU 机器（`rk3588-reh`），以芯片 BootROM 的链路方式启动 vendor 树 **U-Boot SPL（源码构建）**：
+
+> 容器加载 → 熔丝门禁校验 → ATAG 构造 → SPL@0 → A/B misc → FIT 加载+哈希 → BL31（TF-A，EL3）→ OP-TEE → U-Boot proper
+
+在 source 模式下可一路到 U-Boot proper，再到 Linux 用户态。本仓库是 **DC-A588 安全启动故事的排练主机**；**这里永远不会改真实设备的熔丝**——OTP 与 RPMB 都是模型状态文件（`imgs/otp.bin`、`imgs/rpmb.bin`）。
+
+基线：**原生 QEMU 8.2.2** 加上我们的 overlay（`qemu-local/`，以及仓库根目录里权威的机器/设备源码 `hw/`、`include/`）。
+
+## 状态一览
+
+| 模块 | 状态 | 证据 |
+| --- | --- | --- |
+| BootROM 熔丝门禁 + OTPC | **已完成**——RSA-4096 QIDB 校验、熔丝使能字节、公钥指纹、一次性 OR 熔丝数组、非安全窗口、FSM、5.10 nvmem | `scripts/secure-boot-demo.sh`、`evidence/otp-fuse-gate.log`、`evidence/otp-nvmem.log` |
+| M1——SPL 冷启动 | **已完成** | `scripts/run.sh` |
+| M2——源码链到 U-Boot proper | **已完成**——SPL → BL31 2.13 → OP-TEE 4.10 → U-Boot 2017.09-kdev | `evidence/src-chain-no-pmu-error.log` |
+| M3——签名 SPL/FIT 链（crown） | **已完成**——签名 QIDB + 签名 FIT，6 个镜像校验通过，篡改被拒 | `evidence/crown-full-chain.log`、`evidence/crown-tampered-reject.log` |
+| E——eMMC 启动 → Linux 用户态 | **已完成**——`linuxdemo` 13/13 | `evidence/linux-boot.log` |
+| eMMC RPMB 分区 | **已完成**——`rpmbdemo` 17/17 | `evidence/rpmb-demo.log` |
+| OP-TEE 经 RPMB 的安全存储 | **已完成**——AVB TA rollback index + persist value 端到端 | `evidence/optee-rpmb-storage.log` |
+| 演示 | **已完成**——`shelldemo` 11/11、`pscidemo` 7/7 | `evidence/shell-demo.log`、`evidence/psci-wake-demo.log` |
+
+当前入库的安全启动熔丝状态是**关闭**的（`imgs/otp.bin` 的 word[8] = 0、指纹字为空）；`scripts/secure-boot-demo.sh` 会按需烧写并在结束时复位。word 0x104 存放排练用的 HUK（供 RPMB 密钥派生）。
+
+## 快速开始
+
+### 前置条件
+
+- `qemu/` 下准备好原生 QEMU 8.2.2 源码树（已被 gitignore，见下文）
+- 同级产品仓 `tmp/work/` 下的构建产物（source 模式 FIT、内核、rootfs），由 `scripts/mklinuxdemo.sh` 等脚本使用
+- python3
+
+### 构建 QEMU
+
+```sh
+# 把 QEMU 8.2.2 解包到 qemu/，并按 qemu-local/pc-bios-stublist.txt 在 qemu/pc-bios/
+# 下创建空的占位 blob
+cd qemu
+./configure --target-list=aarch64-softmmu --disable-docs --disable-gtk \
+            --disable-sdl --disable-vnc --disable-werror --disable-capstone
+cd ..
+# overlay：qemu-local/ 是直接在 QEMU 树里改过的文件的镜像；仓库根目录的 hw/、include/
+# 是机器/OTPC 源码的权威版本
+cp -r qemu-local/hw/* qemu/hw/
+cp -r qemu-local/include/* qemu/include/
+cp hw/arm/rk3588_reh.c qemu/hw/arm/
+cp hw/misc/rockchip_otpc.c qemu/hw/misc/
+cp include/hw/misc/rockchip_otpc.h qemu/include/hw/misc/
+ninja -C qemu/build qemu-system-aarch64
+```
+
+### 构建镜像
+
+> 注意：部分脚本（如 `scripts/mklinuxdemo.sh`、`scripts/secure-boot-demo.sh`、
+> `scripts/mkbootfs-demo.sh`）里含有作者工作区的绝对路径，请按自己的目录调整。
+
+```sh
+UBB=../xuanniao-image-project/tmp/work/uboot/ubootbuild   # 同级产品仓
+
+# 用 source 模式的 SPL 生成 QIDB 容器（BootROM 输入）
+python3 scripts/mkqidb.py -o imgs/qidb.bin -e "spl@0x0:$UBB/spl/u-boot-spl.bin"
+#   签名版本：--sign keys/rehearsal-sign.pem --fingerprint-out keys/qidb-fp.bin
+
+# 生成带 GPT 的 eMMC 镜像（uboot/misc/boot_a/rootfs_a/rootfs_b/boot_b/userdata）
+python3 scripts/mkemmc.py -o imgs/emmc.img --idb imgs/qidb.bin \
+        --uboot $UBB/abpack/uboot-ab-src.img
+
+# E 链镜像：boot_a 放 ext4（Image + 精简 dtb + boot.scr），rootfs_a 放根文件系统
+bash scripts/mklinuxdemo.sh        # -> imgs/emmc-linux.img
+```
+
+### 运行与演示
+
+```sh
+./scripts/run.sh                   # 无头启动，串口输出到 logs/boot.log
+SERIAL=stdio ./scripts/run.sh      # 交互式
+
+python3 scripts/linuxdemo.py       # E 链 -> Linux 用户态（13/13）
+bash scripts/secure-boot-demo.sh   # 安全启动门禁矩阵 A-H（模型熔丝）
+python3 scripts/shelldemo.py       # shell + ext4 上的 boot.scr（11/11）
+python3 scripts/pscidemo.py        # PSCI 暖启动唤醒演示（7/7）
+python3 scripts/rpmbdemo.py        # eMMC RPMB 协议演示（17/17）
+ls scripts/optee-rpmb-test/        # OP-TEE 经 RPMB 的安全存储测试套件
+python3 scripts/otp-rpmb-monitor.py show --data 1   # 解码 otp.bin / rpmb.bin
+```
+
+`scripts/shelldemo.py` 与 `scripts/pscidemo.py` 需要 `imgs/emmc-demo.img`；`scripts/mkbootfs-demo.sh` 会重建它的 `boot_a` 载荷（含 `boot.scr` 的 ext4）。
+
+## 仓库布局
+
+| 路径 | 内容 |
+| --- | --- |
+| `hw/`、`include/` | 权威的机器（`rk3588_reh.c`）与 OTPC 模型（`rockchip_otpc.c` / `.h`） |
+| `qemu-local/` | 直接在 QEMU 树里改过的文件的镜像：机器/OTPC 注册、GICv3 属性补丁、sdhci/sd 修复、`pc-bios` 占位清单 |
+| `scripts/` | QIDB/eMMC 镜像构建、演示运行器、OTP/RPMB 监视器、`burn-fuse.py`、`optee-rpmb-key.py`、`optee-rpmb-test/` |
+| `keys/` | 排练密钥（`rehearsal-sign.pem`、`qidb-fp.bin`）——**仅排练用** |
+| `evidence/` | 通过运行的抓取日志 |
+| `patches-suggested/` | 在临时构建中验证过的源码修复补丁（SPL↔BL31 slots / TEE FDT args、SPL 早期 FDT 重定位） |
+| `docs/` | 笔记（PSCI core2+）+ 按时间排序的状态日志 |
+| `imgs/`、`logs/`、`qemu/` | 生成物 / 已 gitignore |
+
+机器选项：`-M rk3588-reh,bootrom-idb=FILE,otp-file=FILE,rpmb-file=FILE,bl31-warmboot=ADDR,bl31-param-slot=on|off`。
+
+## 机器建模内容
+
+| 模块 | 位置 | 保真度 |
+| --- | --- | --- |
+| BootROM 逻辑 | 机器内 C（`hw/arm/rk3588_reh.c`） | 熔丝门禁容器校验、ATAG 构造、trampoline |
+| OTPC（sOTP） | 一个 `rk3588-otpc`：安全窗口 @0xfe3a0000 + 非安全窗口 @0xfecc0000 | FSM（AUTO_CTRL/AUTO_EN/INT_ST/DOUT0-7 burst/PDIN0）+ 5.10 `rockchip-otp` nvmem；**一份**共享的 0x400 字一次性 OR 熔丝数组，持久化到 `otp-file`；非安全窗口只能访问字 0x300..0x3FF |
+| QIDB 校验 | SHA-256 + RSA-4096 e=65537 PKCS#1v1.5 | 熔丝使能字节 word[8] 低字节 0xff ⇒ 仅签名；指纹对比字 0x270..0x277 |
+| CRU PLL / CRU 窗口 | io shim @0xfd7c0000 | 9 个 PLL 锁定状态字；带状态的 CRU 窗口 @0xfd7c0000（门控状态镜像），供 vendor TEE 时钟路径使用 |
+| SD/eMMC 主机 | 上游 generic-sdhci @0xfe2e0000 + `sd-card-mmc` | JEDEC eMMC（EXT_CSD、CMD6、Auto-CMD23），SPL 和 5.10 内核都能挂载；**RPMB 分区**：CMD6 PARTITION_CONFIG 路由、带 HMAC-SHA256 的 JEDEC 帧、写计数器、密钥编程、持久化 `rpmb-file` |
+| SD 插槽 0xfe2c0000 | catch-all sink | 读 0 == 空槽（SPL 日志与板子一致） |
+| DW APB UART 0xfeb50000 | serial-mm（regshift2）+ 扩展 shim @+0x20 | SPL DM putc 轮询的 USR(0x7c) 空闲位 |
+| PMU IRAM | RAM @0xff100000 64K | BL31 sysram 切片（`bl31_0xff100000.bin`，FIT atf-3）加载于此 |
+| PMU 状态应答 | SYSGRF 0xfd58c38c + PMU_BASE+0x8080 | 自动应答的 nonboot-cpu-down 握手；PMU2_CPU_AUTO_PWR_CON 唤醒钩子（`bl31-warmboot`） |
+| GICv3 | 上游 `arm-gicv3` + `gic600-typer` 属性补丁 | GICD@0xfe600000、GICR@0xfe680000、LPI 帧 |
+| TRNG_V1 | @0xfe378000 | VERSION=0x46BC、ISTAT.RAND_RDY、CTRL 触发后用主机熵重播种 8 个 RAND 字 |
+| SARADC | 占位 @0xfec10000 | 悬空输入返回满量程（避免误报 download-key 按下） |
+| PMU MCU 等 | 未建模 | 既有决定：本 SoC 不对用户暴露 MCU |
+| catch-all sink | 0x80000000–0xffffffff RAZ/WI，**优先级 -1** | 只兜洞：真实 RAM + 所有已建模设备 |
+| CPU | 8× cortex-a55，`has_el3=true`，复位仅释放 1 核，从核 start-powered-off，pa-bits=48 | |
+
+## 从 vendor 树钉下来的启动链事实
+
+- **SPL ELF**：PT_LOAD vaddr 0 filesz 0x3b6d0 + vaddr 0x3fe0000 memsz 0xa00 ⇒ SPL 必须加载到地址 0（`CONFIG_SPL_TEXT_BASE=0`）。
+- **BootROM** 必须交出可用的 SP；机器内的 trampoline 位于 SPL bss 洞 0x3fe0000，重写 word0（仅当它解码为分支指令时才改）。SP = 0x3fe0900。
+- **ATAGS** 位于 0x1FE000（不是 0x100）。
+- **A/B**：`uboot` 分区共享；misc 的 `AvbABData`（+2048）必须与 `tools/bootctrl.py` 字节一致；SPL 能解析它（"A/B-slot: _a, successful: 0, tries-remain: 7"）。
+- **OTP 读取路径**：SPL 的 `.S` blob 通过 OTP_S 设备读 word 8（`misc_otp_get_device(OTP_S=8)`、uclass MISC ioctl capability、CTRL=0x00080100 ……）来置 `Verified-boot: 1`。
+- **SPL→BL31 交接**：仓库打补丁的 v2017 SPL `bl31_entry` 在 0x3fe0010 构造类型 0x101/0x102/0x103、大小 88/24/48 的 TF-A 参数链，x0 = 参数缓冲区跳 BL31。
+- **FIT 组件**（`uboot-ab.img`，source 模式 ITS）：uboot@0x200000、atf-1（bl31）@0x40000、atf-2@0x5f000、atf-3@0xff100000、optee@0x08400000、fdt。SPL 用软件 sha256 哈希（`CONFIG_SPL_FIT_HW_CRYPTO` 关闭 + `SPL_SHA256_SUPPORT` 打开）；vendor 预编译 MiniLoaderAll 使用硬件加密引擎（crypto@fe370000，未建模）。
+
+## 本地修复的 QEMU 上游 bug
+
+1. **INT_STATUS 的 DMA 位被 NISEN 门控**——按规范状态位应无条件置位（enable 只门控中断线）；u-boot 轮询的是原始 INT_STATUS。
+2. **SDMA 跨页多块传输中断**（DMA 地址对齐时）——TRANSFERRING_DATA 期间重写 SYSAD 被静默忽略 → 传输流永远卡住。
+
+两处补丁都在 `qemu/hw/sd/sdhci.c` 里以 `RK3588-reh` 标记（镜像在 `qemu-local/hw/sd/`）。
+
+## QIDB 容器（有意的偏离）
+
+vendor LDR 位格式与 vendor 签名 blob 有意未获取/未逆向——QIDB 是我们自己的干净容器，机器内 BootROM 能懂；载荷布局与熔丝语义镜像真实约定（`scripts/mkqidb.py` ↔ BootROM C 偏移逐字节一致）。已记录为保真度差距，不宣称与 vendor 等价。
+
+## 持久化状态文件
+
+- `imgs/otp.bin`——4 KiB OTP 熔丝数组（0x400 个小端 u32 字）；word[8] 低字节 0xff = 安全启动使能，字 0x270..0x277 = QIDB 公钥指纹，字 0x300..0x3FF = 非安全区，word 0x104 = 排练 HUK（RPMB 密钥派生）。
+- `imgs/rpmb.bin`——512 字节头（`RPMBREH1`、大端版本/数据大小/写计数器/key_set、32 字节认证密钥）+ 2 MiB RPMB 数据区。
+
+`scripts/otp-rpmb-monitor.py show --data 1` 可解码；`watch` 实时打印 OTP/RPMB 事件与解码差异（样例见 `evidence/otp-monitor.log`、`evidence/rpmb-monitor.log`）。
+
+## 安全启动：已实现 vs. 仍缺
+
+### 已实现并验证
+
+- BootROM 熔丝门禁（RSA-4096 QIDB、使能字节、指纹）——门禁矩阵 A–H。
+- 签名 SPL + 签名 FIT（RSA-2048、`SPL_FIT_SIGNATURE`、conf 签名、6 个镜像 `sha256 + OK`）→ BL31 → OP-TEE → U-Boot proper；篡改一字节被拒（M3 crown）。
+- OTP/OTPC 模型：安全/非安全窗口、一次性 OR、FSM、5.10 nvmem、`burn-fuse.py`、监视器。
+- OP-TEE `CFG_RPMB_FS=y` + eMMC RPMB 模型 + tee-supplicant（`RPMB_EMU=0`）+ AVB TA 安全存储端到端（rollback index、persist value）。
+- source 模式 vbootkey 回退到 OP-TEE `rk_secure_boot` PTA（产品补丁 `0001`）。
+
+### 仍缺 / 待办
+
+1. **签名链没有接到 Linux**：E 链镜像用的是未签名 source FIT；`boot.scr` 用 `ext4load`+`booti` 加载 `Image`/dtb，没有签名校验；产品默认配置关闭 `SPL_FIT_SIGNATURE`/`FIT_SIGNATURE`（demo 要保留 shell）；crown 产物是归档件（无构建脚本），crown 日志止于 U-Boot proper（"No FIT image"）。
+2. **启动期 AVB / vbootkey 走 RPMB**：u-boot 的 TEE client 丢失 RPC 结果（`0002-...diff.pending` 已停放）；打上后 OP-TEE 走 legacy RPMB 路径但启动随即坏掉（GPT 失效 → fastboot）。GPT 布局没有 `vbmeta` 分区，Android AVB 流程未启用。
+3. **硬件加密引擎（crypto@fe370000）与 keyladder/hdcp（0xfe37xxxx）未建模**：签名链走软件 RSA/SHA（`RSA_SOFTWARE_EXP`）；vendor SPL 用硬件引擎；vendor BL31 只是容忍 keyladder/hdcp 超时。
+4. **板厂 BL31 腿**：source SPL + 板厂 BL31 卡在 opteed SP-framework（需要 vendor MiniLoader SPL）；当前承载配置是 source SPL + source BL31。
+5. **u-boot 侧 OTP/nvmem 驱动不匹配**（产品侧说明）：`rockchip_otp` 匹配 `rockchip,rk3588-otp`，而 DTS 是 `secure-otp@fe3a0000 / rockchip,rk3588-secure-otp` 且 `CONFIG_ROCKCHIP_EFUSE` 关闭 → `can't get otp device, ret=-19`。
+6. **量产化**：密钥管理 / 真实烧写流程（目前只有排练密钥）；QIDB 是自定义容器，不是 vendor LDR 格式。
+7. **杂项保真**：`scmi-smc` 未处理；sdhci/dwcmshc 的 vendor 寄存器 quirks 落在 RAZ/WI。
+
+## 保真度注记
+
+- `crypto@fe370000`（硬件 SHA 引擎）未建模——vendor SPL 用它；排练 SPL 用软件。
+- keyladder/hdcp 未建模（容忍 vendor BL31 超时）。
+- `scmi-smc` 未处理（时钟走直连 CRU）。
+- QIDB 是我们自己的干净容器（已记录的偏离）。
+- sdhci 主机 = generic-sdhci + SD/eMMC 卡模型；dwcmshc 的 vendor 寄存器 quirks 已容忍。
+
+## 更多文档
+
+- [`docs/STATUS-LOG.md`](docs/STATUS-LOG.md)——按时间排序的完整排查日志（英文；新的在前）。
+- [`docs/notes-psci-core2-plus.md`](docs/notes-psci-core2-plus.md)——PSCI 从核（core2+）启动未结线。
+- [`scripts/optee-rpmb-test/README.md`](scripts/optee-rpmb-test/README.md)——OP-TEE RPMB 排查与端到端测试套件。
+- [`patches-suggested/`](patches-suggested/)——在临时构建中验证过的源码修复补丁。
